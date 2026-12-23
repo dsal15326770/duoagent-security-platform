@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Rotate production administrator credentials and provision two USER accounts."""
+"""Rotate the administrator credential and provision two explicitly named USER accounts."""
 
 import argparse
 import json
 import os
+import re
 import secrets
 import string
 import time
@@ -11,6 +12,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,40}$")
 
 
 def request(base, method, path, token=None, body=None):
@@ -55,6 +59,10 @@ def login(base, username, password):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="http://127.0.0.1:18080")
+    parser.add_argument("--user-a", required=True, help="first USER account name")
+    parser.add_argument("--user-a-display", required=True, help="first USER display name")
+    parser.add_argument("--user-b", required=True, help="second USER account name")
+    parser.add_argument("--user-b-display", required=True, help="second USER display name")
     parser.add_argument("--credentials-output", required=True)
     parser.add_argument("--token-output", required=True)
     parser.add_argument("--summary-output", required=True)
@@ -66,6 +74,20 @@ def main():
     if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
         raise SystemExit("production account provisioning is restricted to a loopback management endpoint")
 
+    user_a = args.user_a.strip().lower()
+    user_b = args.user_b.strip().lower()
+    display_a = args.user_a_display.strip()
+    display_b = args.user_b_display.strip()
+    if not USERNAME_PATTERN.fullmatch(user_a) or not USERNAME_PATTERN.fullmatch(user_b):
+        raise SystemExit("USER account names must match ^[A-Za-z0-9_.-]{3,40}$")
+    if "admin" in {user_a, user_b}:
+        raise SystemExit("USER account names must not be admin")
+    if user_a == user_b:
+        raise SystemExit("the two USER account names must be different")
+    if not display_a or not display_b:
+        raise SystemExit("USER display names must not be blank")
+    provision_targets = ((user_a, display_a), (user_b, display_b))
+
     current_admin_password = os.environ.get("DUOAGENT_ADMIN_PASS", "")
     if not current_admin_password:
         raise SystemExit("DUOAGENT_ADMIN_PASS is required")
@@ -73,15 +95,15 @@ def main():
     status, users = request(args.base, "GET", "/api/auth/users", token=admin_token)
     if status != 200 or not isinstance(users, list):
         raise RuntimeError(f"cannot list users: HTTP {status}")
-    by_name = {row["username"]: row for row in users}
+    by_name = {row["username"].lower(): row for row in users}
 
     generated = {
         "admin": random_password(),
-        "test_user_a": random_password(),
-        "test_user_b": random_password(),
+        user_a: random_password(),
+        user_b: random_password(),
     }
     provisioned = []
-    for username, display_name in (("test_user_a", "普通测试用户 A"), ("test_user_b", "普通测试用户 B")):
+    for username, display_name in provision_targets:
         payload = {
             "displayName": display_name,
             "role": "USER",
@@ -114,7 +136,7 @@ def main():
 
     verified = {}
     tokens = {}
-    for username in ("admin", "test_user_a", "test_user_b"):
+    for username in ("admin", user_a, user_b):
         token = login(args.base, username, generated[username])
         status, me = request(args.base, "GET", "/api/auth/me", token=token)
         expected_role = "ADMIN" if username == "admin" else "USER"
@@ -128,8 +150,8 @@ def main():
         "base": args.base,
         "accounts": [
             {"username": "admin", "role": "ADMIN", "password": generated["admin"]},
-            {"username": "test_user_a", "role": "USER", "password": generated["test_user_a"]},
-            {"username": "test_user_b", "role": "USER", "password": generated["test_user_b"]},
+            {"username": user_a, "displayName": display_a, "role": "USER", "password": generated[user_a]},
+            {"username": user_b, "displayName": display_b, "role": "USER", "password": generated[user_b]},
         ],
         "warning": "Restricted local credential file. Do not copy into reports or source control.",
     }

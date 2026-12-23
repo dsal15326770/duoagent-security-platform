@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import statistics
 import subprocess
@@ -28,11 +29,14 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-BASE = os.environ.get("DUOAGENT_TEST_URL", "http://127.0.0.1:18085").rstrip("/")
+BASE = os.environ.get("DUOAGENT_QA_URL", "http://127.0.0.1:18085").rstrip("/")
 ADMIN_USER = os.environ.get("DUOAGENT_ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("DUOAGENT_ADMIN_PASS", "")
-USER_A_PASS = os.environ.get("DUOAGENT_TEST_USER_A_PASS", "Qa9!" + secrets.token_urlsafe(24))
-USER_B_PASS = os.environ.get("DUOAGENT_TEST_USER_B_PASS", "Qb9!" + secrets.token_urlsafe(24))
+QA_USER_A = os.environ.get("DUOAGENT_QA_USER_A", "qa_a_" + secrets.token_hex(6)).strip().lower()
+QA_USER_B = os.environ.get("DUOAGENT_QA_USER_B", "qa_b_" + secrets.token_hex(6)).strip().lower()
+QA_USER_A_PASS = os.environ.get("DUOAGENT_QA_USER_A_PASS", "Qa9!" + secrets.token_urlsafe(24))
+QA_USER_B_PASS = os.environ.get("DUOAGENT_QA_USER_B_PASS", "Qb9!" + secrets.token_urlsafe(24))
+QA_USERNAME_PATTERN = re.compile(r"^[a-z0-9_.-]{3,40}$")
 LOCK_PASS = "Ql9!" + secrets.token_urlsafe(24)
 LOCK_NEW_PASS = "Qn9!" + secrets.token_urlsafe(24)
 
@@ -94,19 +98,19 @@ def reproduction_packet(url: str, payload: str = "id=1002&baseline=1001") -> dic
     host = parsed.netloc or "target.example.local"
     return {
         "verificationPayload": f"参数位置: path/query；真实脱敏 Payload: {payload}；基线值: id=1001；保持原始编码与转义。",
-        "reproductionPrerequisites": "普通测试账号A、预置账号B对象1002、隔离复测环境、授权时间窗有效且对象状态已记录。",
+        "reproductionPrerequisites": "临时核验账号A、预置账号B对象1002、隔离复测环境、授权时间窗有效且对象状态已记录。",
         "reproductionSteps": (
-            "1. 核对 scope.json 目标、时间窗与允许动作并登录测试账号A。\n"
+            "1. 核对 scope.json 目标、时间窗与允许动作并登录临时核验账号A。\n"
             "2. 请求账号A自己的对象1001，保存状态码、长度和关键字段作为基线。\n"
             f"3. 将对象替换为核验值并请求 {path}，保存完整脱敏请求与响应。\n"
             "4. 连续重复三次，对比状态码、响应长度、ownerId与对象字段。\n"
-            "5. 删除测试对象、注销会话并再次执行基线请求确认状态恢复。"
+            "5. 删除临时核验对象、注销会话并再次执行基线请求确认状态恢复。"
         ),
         "requestSnapshot": f"GET {path}?id=1002 HTTP/1.1\nHost: {host}\nAuthorization: Bearer <REDACTED_TOKEN>\nAccept: application/json",
         "responseSnapshot": "HTTP/1.1 200 OK\nContent-Type: application/json\nContent-Length: 128\n\n{\"id\":1002,\"ownerId\":\"user-b\",\"sensitive\":\"<REDACTED>\"}",
         "expectedResult": "服务端应拒绝访问并返回 403 或 404，不得返回其他账号的对象字段或改变对象状态。",
         "observedResult": "连续三次返回 200，ownerId 均为 user-b，响应长度稳定为 128 字节且包含对象字段。",
-        "cleanupSteps": "删除本次测试对象，注销临时会话并撤销令牌；重新执行基线请求确认对象状态恢复且令牌失效。",
+        "cleanupSteps": "删除本次临时核验对象，注销临时会话并撤销令牌；重新执行基线请求确认对象状态恢复且令牌失效。",
         "reproductionCurl": f"curl -i -H \"Authorization: Bearer ${{AUTH_TOKEN_HANDLE}}\" \"{url}?id=1002\"",
         "verificationStatus": "RECORDED",
     }
@@ -135,6 +139,10 @@ def main():
         )
     if not ADMIN_PASS:
         raise SystemExit("DUOAGENT_ADMIN_PASS is required; no default administrator password is assumed")
+    if not QA_USERNAME_PATTERN.fullmatch(QA_USER_A) or not QA_USERNAME_PATTERN.fullmatch(QA_USER_B):
+        raise SystemExit("QA account names must match ^[a-z0-9_.-]{3,40}$")
+    if QA_USER_A == QA_USER_B or "admin" in {QA_USER_A, QA_USER_B}:
+        raise SystemExit("QA account names must be distinct and must not be admin")
     print(f"=== DuoAgent Platform QA & Security Verification ({BASE}) ===\n")
 
     # ---------------- 1. Unauthenticated Endpoint Checks ----------------
@@ -217,7 +225,7 @@ def main():
     admin_tok = admin_login["token"]
     record("AUTH_LOGIN", "Admin login succeeded", True, f"user={admin_login['user']['username']} role={admin_login['user']['role']}")
 
-    # Ensure two standard users test_user_a & test_user_b exist cleanly
+    # Ensure two uniquely named temporary QA users exist cleanly.
     _, existing_users, _, _ = http_req("GET", "/api/auth/users", token=admin_tok)
     existing_map = {u["username"]: u["id"] for u in existing_users} if isinstance(existing_users, list) else {}
 
@@ -232,12 +240,12 @@ def main():
             raise RuntimeError(f"Failed creating {uname}: HTTP {c} {u}")
         return u["id"]
 
-    uid_a = ensure_user("test_user_a", "测试普通用户A", USER_A_PASS)
-    uid_b = ensure_user("test_user_b", "测试普通用户B", USER_B_PASS)
+    uid_a = ensure_user(QA_USER_A, "临时核验用户 A", QA_USER_A_PASS)
+    uid_b = ensure_user(QA_USER_B, "临时核验用户 B", QA_USER_B_PASS)
 
-    c_a, login_a = login("test_user_a", USER_A_PASS)
-    c_b, login_b = login("test_user_b", USER_B_PASS)
-    record("DUAL_USER", "Both standard users (test_user_a, test_user_b) logged in",
+    c_a, login_a = login(QA_USER_A, QA_USER_A_PASS)
+    c_b, login_b = login(QA_USER_B, QA_USER_B_PASS)
+    record("DUAL_USER", "Both temporary QA users logged in",
            c_a == 200 and c_b == 200, f"user_a={c_a}, user_b={c_b}")
     tok_a = login_a["token"]
     tok_b = login_b["token"]
@@ -655,7 +663,7 @@ def main():
            c_none == 401 and c_tamper == 401, f"alg:none={c_none}, bad_sig={c_tamper}")
 
     # Logout token revocation
-    _, temp_login = login("test_user_b", USER_B_PASS)
+    _, temp_login = login(QA_USER_B, QA_USER_B_PASS)
     rev_tok = temp_login["token"]
     c_lo, _, _, _ = http_req("POST", "/api/auth/logout", token=rev_tok)
     c_after_lo, _, _, _ = http_req("GET", "/api/auth/me", token=rev_tok)
