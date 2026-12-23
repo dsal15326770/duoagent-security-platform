@@ -1,0 +1,26 @@
+[Unit]
+Description=DuoAgent Multi-Agent Security Collaboration Platform (Linux Service)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/duoagent
+Environment=DUOAGENT_PORT=18080
+Environment=DUOAGENT_DATA_DIR=/opt/duoagent/data
+Environment=DUOAGENT_DB_PATH=/opt/duoagent/data/db/duoagent_platform
+Environment=DUOAGENT_WORKSPACES_DIR=/opt/duoagent/data/workspaces
+Environment=DUOAGENT_LOG_FILE=/opt/duoagent/data/logs/backend.log
+Environment=DUOAGENT_SKILL_ROOT=/opt/duoagent/pentest-skill
+Environment=DUOAGENT_PYTHON=python3
+Environment=DUOAGENT_H2_CONSOLE=false
+ExecStart=/usr/bin/java -Djava.io.tmpdir=/opt/duoagent/.tmp -jar /opt/duoagent/backend/build/libs/duoagent-platform-backend-1.0.0.jar
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/duoagent/data /opt/duoagent/.tmp
+
+[Install]
+WantedBy=multi-user.target

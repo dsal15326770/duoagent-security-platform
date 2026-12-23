@@ -1,0 +1,50 @@
+# Runtime state and credentials must never enter source control.
+data/
+.tmp/
+.backups/
+test-evidence/
+
+# Local dependency/build caches and generated outputs.
+.gradle/
+.npm-cache/
+backend/.gradle/
+backend/build/
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+**/build/
+**/dist/
+**/node_modules/
+
+# Python bytecode and local tooling residue.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Defense in depth for local secrets and runtime databases.
+.env
+.env.*
+!.env.example
+*.log
+*.log.*
+*.db
+*.sqlite*
+*.mv.db
+*.trace.db
+*.lock.db
+*.pid
+*.secret
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*credentials*.json
+secrets/
+credentials/
+
+# Editor and operating-system metadata.
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

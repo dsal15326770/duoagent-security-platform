@@ -1,0 +1,28 @@
+{
+  "name": "duoagent-security-platform-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "echarts": "6.1.0",
+    "lucide-vue-next": "^0.454.0",
+    "pinia": "^2.2.6",
+    "topojson-client": "^3.1.0",
+    "vue": "^3.5.12",
+    "vue-router": "^4.4.5",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/topojson-client": "^3.1.5",
+    "@vitejs/plugin-vue": "6.1.2",
+    "typescript": "~5.6.3",
+    "vite": "8.4.5",
+    "vue-tsc": "3.4.4"
+  }
+}

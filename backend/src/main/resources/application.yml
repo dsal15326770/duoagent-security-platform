@@ -1,0 +1,61 @@
+server:
+  port: ${DUOAGENT_PORT:18080}
+  address: ${DUOAGENT_BIND_ADDRESS:127.0.0.1}
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: application/json,text/html,text/plain,text/css,application/javascript
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+spring:
+  application:
+    name: duoagent-security-platform
+  datasource:
+    url: jdbc:h2:file:${DUOAGENT_DB_PATH:./data/db/duoagent_platform};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: ${DUOAGENT_DB_USER:sa}
+    password: ${DUOAGENT_DB_PASSWORD:}
+    hikari:
+      minimum-idle: 6
+      maximum-pool-size: 16
+      pool-name: DuoAgentHikariPool
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  h2:
+    console:
+      enabled: ${DUOAGENT_H2_CONSOLE:false}
+      path: /h2-console
+  mvc:
+    async:
+      request-timeout: 0
+
+platform:
+  data-dir: ${DUOAGENT_DATA_DIR:./data}
+  skill-root: ${DUOAGENT_SKILL_ROOT:./pentest-skill}
+  workspaces-dir: ${DUOAGENT_WORKSPACES_DIR:./data/workspaces}
+  python-executable: ${DUOAGENT_PYTHON:auto}
+  jwt-secret: ${DUOAGENT_JWT_SECRET:}
+  token-ttl-minutes: ${DUOAGENT_TOKEN_TTL_MINUTES:480}
+  allow-private-probe-urls: ${DUOAGENT_ALLOW_PRIVATE_PROBES:false}
+  # Leave empty to generate a random first-install password in data/admin-secrets/bootstrap-admin.txt.
+  default-admin-password: ${DUOAGENT_ADMIN_PASSWORD:}
+  cors-allowed-origins:
+    - http://localhost:5173
+    - http://127.0.0.1:5173
+    - http://localhost:18080
+    - http://127.0.0.1:18080
+
+logging:
+  file:
+    name: ${DUOAGENT_LOG_FILE:./data/logs/backend.log}
+  level:
+    com.duoagent: INFO
