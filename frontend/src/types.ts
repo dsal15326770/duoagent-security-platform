@@ -940,6 +940,16 @@ export interface ComplianceRegion {
   keyRules: string
   disclosurePath: string
   crossBorderRestricted: boolean
+    source: 'UPSTREAM' | 'OVERRIDE' | 'CUSTOM'
+}
+
+export interface SkillFileEntry {
+  relativePath: string
+  name: string
+  category: string
+  sizeBytes: number
+  source: 'UPSTREAM' | 'OVERRIDE' | 'CUSTOM'
+  editable: boolean
 }
 
 export interface LlmModelConfig {

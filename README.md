@@ -20,11 +20,19 @@ cd canjian-multi-agent-security-platform
 ## 当前实现边界
 
 - 本仓库包含前端、后端、控制面、证据门禁、客户端 Agent 以及模型连续性 API。
-- 65 Agent 注册表、交接拓扑、JSON Schema 和 Python Verifier 来自外部依赖 **`pentest-skill`**；本仓库不复制该依赖。
+- 65 Agent 注册表、交接拓扑、JSON Schema、知识资料和 Python Verifier 随仓库的独立 `pentest-skill/` 目录发布；已排除历史 sample-run、生成报告和本机缓存。可用 `CANJIAN_SKILL_ROOT` 指向另外受信版本。
 - 本仓库**不内置真实大模型推理 Worker**。外部模型适配器必须读取续跑信封，并调用 heartbeat/disconnect API 回传真实进度。
 - Agent 变为 `RUNNING` 仅表示已派发；只有真实工作区工件、完整复现包、独立 QA 和机械门禁通过，才能视为完成。
 
 ## 核心能力
+
+### 可扩展的技能资料、智能体与 C2 操作台
+
+- 管理员可在“技能知识合规”中新增、编辑、恢复知识文档和地区合规资料；内容持久化至平台数据库，重启后保留。`pentest-skill` 原件及 Verifier/Schema 不被在线编辑器改写，知识内容不能自行放宽授权门禁。
+- 管理员可在“智能体编排台”定义自定义智能体、阶段、依赖、指令和可选的自定义知识引用；发起任务时可选择，定义会快照到任务 DAG 与模型续跑上下文。平台不内置模型 Worker，派发不等于模型已经执行。
+- “C2 操作台”按任务展示受控队列和节点命令的交互及审计记录；上传的插件是经校验的声明式动作清单，不会在管理平台上执行上传代码。实际节点命令仍受任务模式、授权范围、门禁和绑定限制。
+
+具体操作和限制见 [扩展功能与 C2 操作指南](docs/EXTENSIBILITY_AND_C2.md)。
 
 - Vue 3 管理界面、Spring Boot API、H2 元数据存储和每任务 Shared Store。
 - 7 种评估模式、3 种调度模式和 3 种门禁策略。
@@ -49,7 +57,7 @@ flowchart LR
     GATE --> STORE["每任务 Shared Store"]
     CONT --> H2
     CONT --> STORE
-    SKILL["外部 pentest-skill"] --> ORCH
+    SKILL["独立 pentest-skill 目录"] --> ORCH
     SKILL --> VERIFY["Python Verifier"]
     VERIFY --> STORE
     WORKER["外部模型 Worker"] <-->|"resume / heartbeat / disconnect"| CONT
@@ -67,21 +75,21 @@ flowchart LR
 - Gradle
 - Node.js 与 npm
 - Python 3
-- 与平台版本匹配的外部 `pentest-skill`
+- 仓库内置的 `pentest-skill/`，或手动指定的兼容版本
 
 ### 推荐目录
 
 ```text
 <workspace>/
 ├─ canjian-multi-agent-security-platform/          # 本仓库
-├─ pentest-skill/     # 外部依赖
+│  └─ pentest-skill/                               # 已净化的技能源码和知识库
 └─ canjian-multi-agent-security-platform-data/     # 数据库、日志和任务工作区，不提交 Git
 ```
 
 ### 关键环境变量
 
 ```text
-CANJIAN_SKILL_ROOT=<workspace>/pentest-skill
+CANJIAN_SKILL_ROOT=<workspace>/canjian-multi-agent-security-platform/pentest-skill
 CANJIAN_DATA_DIR=<workspace>/canjian-multi-agent-security-platform-data
 CANJIAN_DB_PATH=<workspace>/canjian-multi-agent-security-platform-data/db/canjian_multi_agent_security_platform
 CANJIAN_WORKSPACES_DIR=<workspace>/canjian-multi-agent-security-platform-data/workspaces
@@ -149,6 +157,7 @@ flowchart TD
 
 - [快速开始](docs/QUICKSTART.md)
 - [客户使用指南](docs/USER_GUIDE.md)
+- [自定义技能资料、智能体与 C2 操作指南](docs/EXTENSIBILITY_AND_C2.md)
 - [系统架构](docs/ARCHITECTURE.md)
 - [渗透评估流程](docs/PENTEST_WORKFLOW.md)
 - [65 Agent 协作与交接](docs/AGENT_COLLABORATION.md)
@@ -213,8 +222,8 @@ flowchart TD
 | Java | 21 | Spring Boot 后端 |
 | Gradle | 可执行 `gradle --version` | 构建后端；仓库无可用 Wrapper 时必须安装 |
 | Node.js/npm | 当前 LTS | 构建和运行 Vue 前端 |
-| Python | 3.x | 执行外部 pentest-skill Verifier |
-| pentest-skill | 与平台声明版本匹配 | 65 Agent、Schema、工具画像和验证脚本 |
+| Python | 3.x | 执行仓库内 pentest-skill Verifier |
+| pentest-skill | 随仓库提供，可由环境变量替换 | 65 Agent、Schema、知识资料和验证脚本 |
 
 先执行无副作用的版本检查：
 
@@ -228,12 +237,12 @@ python --version
 
 ### 3. 目录布局
 
-建议将源码、外部技能依赖和运行数据分开：
+建议将源码/技能包和运行数据分开：
 
 ```text
 <workspace>/
 ├─ canjian-multi-agent-security-platform/
-├─ pentest-skill/
+│  └─ pentest-skill/
 └─ canjian-multi-agent-security-platform-data/
    ├─ db/
    ├─ logs/
@@ -248,7 +257,7 @@ python --version
 #### Windows PowerShell
 
 ```powershell
-$env:CANJIAN_SKILL_ROOT = "<workspace>\pentest-skill"
+$env:CANJIAN_SKILL_ROOT = "<workspace>\canjian-multi-agent-security-platform\pentest-skill"
 $env:CANJIAN_DATA_DIR = "<workspace>\canjian-multi-agent-security-platform-data"
 $env:CANJIAN_DB_PATH = "<workspace>\canjian-multi-agent-security-platform-data\db\canjian_multi_agent_security_platform"
 $env:CANJIAN_WORKSPACES_DIR = "<workspace>\canjian-multi-agent-security-platform-data\workspaces"
@@ -259,7 +268,7 @@ $env:CANJIAN_ADMIN_PASSWORD = "<strong-bootstrap-password>"
 #### Linux Bash
 
 ```bash
-export CANJIAN_SKILL_ROOT="<workspace>/pentest-skill"
+export CANJIAN_SKILL_ROOT="<workspace>/canjian-multi-agent-security-platform/pentest-skill"
 export CANJIAN_DATA_DIR="<workspace>/canjian-multi-agent-security-platform-data"
 export CANJIAN_DB_PATH="<workspace>/canjian-multi-agent-security-platform-data/db/canjian_multi_agent_security_platform"
 export CANJIAN_WORKSPACES_DIR="<workspace>/canjian-multi-agent-security-platform-data/workspaces"
@@ -333,7 +342,7 @@ GET http://127.0.0.1:5173/
 4. 在“用户与权限管理”中为日常使用创建普通用户。
 5. 管理员账户只用于用户、模型、MCP、代理、客户端节点、独立 QA 和高风险专项治理；日常评估任务使用普通用户。
 
-### 9. 绑定外部 pentest-skill
+### 9. 检查技能包或绑定外置版本
 
 启动后检查技能摘要页面：
 
@@ -343,7 +352,7 @@ GET http://127.0.0.1:5173/
 
 如果技能不可用：
 
-1. 确认 `CANJIAN_SKILL_ROOT` 指向技能根目录；
+1. 确认 `CANJIAN_SKILL_ROOT` 指向仓库内 `pentest-skill/`，或移除旧的用户级覆盖环境变量以使用启动器默认值；
 2. 确认存在 `references/_meta/agents-registry.json`；
 3. 确认存在 `verifier/gate-manifest.json`；
 4. 确认后端进程账户有只读权限；
@@ -436,7 +445,7 @@ Windows 可在平台启动窗口中正常终止后端和前端进程。不要在
 | Agent 编排台 | 查看 65 Agent DAG、依赖、状态和工件交接 |
 | 任务账本 | 查看测试矩阵、编码覆盖和确定性验证结果 |
 | 安全问题 | 管理 Finding、复现包、QA 和 Payload History |
-| 技能知识库 | 查看外部 pentest-skill Agent、Schema、Verifier 和合规元数据 |
+| 技能知识合规 | 查看仓库内 pentest-skill Agent、Schema、Verifier 和合规元数据，并维护知识覆盖层 |
 | 平台设置 | 管理用户、模型、MCP、代理和客户端节点 |
 
 ### 3. 创建任务
@@ -718,7 +727,7 @@ flowchart LR
     Finding --> Evidence
     Continuity --> Evidence
 
-    Skill["外部 pentest-skill"] --> ControlPlane
+Skill["独立 pentest-skill 目录"] --> ControlPlane
     Skill --> VerifierRunner
     Worker["外部模型适配器"] <-->|"连续性 API"| Continuity
     Client["跨平台客户端 Agent"] <-->|"HMAC Pull"| NodeService
@@ -735,7 +744,7 @@ flowchart TB
         BE["Spring Boot :18080"]
         DB[("data/db")]
         WS["data/workspaces"]
-        SkillRoot["外部 pentest-skill"]
+SkillRoot["pentest-skill 技能目录"]
         FE -->|"/api 反向代理"| BE
         BE --> DB
         BE --> WS
@@ -916,7 +925,7 @@ MCP 服务是外部工具能力，不应默认信任。每个服务应有明确�
 | `CANJIAN_DB_PATH` | H2 文件前缀，不带扩展名 |
 | `CANJIAN_WORKSPACES_DIR` | 每任务 Shared Store 根目录 |
 | `CANJIAN_LOG_FILE` | 后端日志路径 |
-| `CANJIAN_SKILL_ROOT` | 外部 pentest-skill 根目录 |
+| `CANJIAN_SKILL_ROOT` | pentest-skill 根目录，默认仓库内，可外置覆盖 |
 | `CANJIAN_PYTHON` | Python 解释器路径或命令 |
 | `CANJIAN_H2_CONSOLE` | 应保持 `false` |
 | `CANJIAN_JWT_SECRET` | 可由 Secret Store 注入；不得提交 Git |
@@ -1639,7 +1648,7 @@ Agent 依赖、阶段、输入和输出来自版本化注册表，而不是由�
 
 #### 机械事实
 
-外部 pentest-skill Verifier 检查 Schema、上下文忠实度、端到端验证、回滚、凭据暴露和交付一致性。
+独立 pentest-skill Verifier 检查 Schema、上下文忠实度、端到端验证、回滚、凭据暴露和交付一致性。
 
 ### 10. 尚不能自动解决的问题
 
@@ -1673,7 +1682,7 @@ OBJECTIVE_DRIVEN-> 自动派发 -> 每 Agent 断点 -> 工件门禁 -> 下一阶
 - 浏览器前端；
 - Spring Boot 管理面；
 - H2 和 Shared Store；
-- 外部 pentest-skill；
+- 仓库内独立 pentest-skill（可外置覆盖）；
 - 外部模型 Worker/提供商；
 - MCP 工具服务；
 - 客户端 Agent 节点；
@@ -1966,7 +1975,7 @@ PING / HOST_SUMMARY / SLEEP / EXIT
 - Shared Store 全目录；
 - 平台级 `c2-budget` 预算账本；
 - 日志和审计记录；
-- 外部 pentest-skill 的兼容版本；
+- pentest-skill 的兼容版本及其知识/Verifier 文件；
 - 运行时 Secret 或其安全恢复机制。
 
 只有数据库没有工作区时，Agent 工件、证据和断点文件会缺失；只有工作区没有数据库时，用户、所有权和控制状态会缺失；缺少 `c2-budget` 时已预留的累计额度也会丢失，不能把这种恢复结果当成可继续执行的原状态。
@@ -2049,7 +2058,7 @@ PING / HOST_SUMMARY / SLEEP / EXIT
 
 ```bash
 python scripts/qa_clean_bootstrap.py \
-  --skill-root <workspace>/pentest-skill \
+--skill-root <workspace>/canjian-multi-agent-security-platform/pentest-skill \
   --qa-dir <outside-repository>/clean-bootstrap
 ```
 

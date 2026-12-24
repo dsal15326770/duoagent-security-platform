@@ -35,6 +35,7 @@ import type {
   SecurityFinding,
   SettingsSummary,
   SkillSummary,
+  SkillFileEntry,
   SystemMetrics,
   ToolchainProfileSpec,
   UrlAssetRiskItem,
@@ -511,15 +512,33 @@ export const api = {
     return http.get<IntelSourceSpec[]>('/skill/intel-sources', { params: tier ? { tier } : {} }).then((r) => r.data)
   },
   getSkillFiles(category?: string) {
-    return http.get<{ relativePath: string; name: string; category: string; sizeBytes: number }[]>('/skill/files', {
+    return http.get<SkillFileEntry[]>('/skill/files', {
       params: category ? { category } : {}
     }).then((r) => r.data)
   },
   getSkillFileContent(path: string) {
     return http.get<{ path: string; content: string }>('/skill/file-content', { params: { path } }).then((r) => r.data)
   },
+  saveSkillFile(path: string, content: string) {
+    return http.put<SkillFileEntry>('/skill/files/content', { path, content }).then((r) => r.data)
+  },
+  createSkillFile(slug: string, title: string, content: string) {
+    return http.post<SkillFileEntry>('/skill/files/custom', { slug, title, content }).then((r) => r.data)
+  },
+  deleteSkillFile(path: string) {
+    return http.delete('/skill/files/content', { params: { path } }).then((r) => r.data)
+  },
   getComplianceRegions() {
     return http.get<ComplianceRegion[]>('/skill/compliance-regions').then((r) => r.data)
+  },
+  createComplianceRegion(region: Omit<ComplianceRegion, 'source'>) {
+    return http.post<ComplianceRegion>('/skill/compliance-regions', region).then((r) => r.data)
+  },
+  saveComplianceRegion(code: string, region: Omit<ComplianceRegion, 'source'>) {
+    return http.put<ComplianceRegion>(`/skill/compliance-regions/${encodeURIComponent(code)}`, region).then((r) => r.data)
+  },
+  deleteComplianceRegion(code: string) {
+    return http.delete(`/skill/compliance-regions/${encodeURIComponent(code)}`).then((r) => r.data)
   },
 
   // Settings: AI Models & Proxy IP Pool

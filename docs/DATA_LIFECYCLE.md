@@ -71,7 +71,7 @@
 - Shared Store 全目录；
 - 平台级 `c2-budget` 预算账本；
 - 日志和审计记录；
-- 外部 pentest-skill 的兼容版本；
+- pentest-skill 的兼容版本及知识/Verifier 文件；
 - 运行时 Secret 或其安全恢复机制。
 
 只有数据库没有工作区时，Agent 工件、证据和断点文件会缺失；只有工作区没有数据库时，用户、所有权和控制状态会缺失；缺少 `c2-budget` 时已预留的累计额度也会丢失，不能把这种恢复结果当成可继续执行的原状态。
@@ -154,7 +154,7 @@
 
 ```bash
 python scripts/qa_clean_bootstrap.py \
-  --skill-root <workspace>/pentest-skill \
+--skill-root <workspace>/canjian-multi-agent-security-platform/pentest-skill \
   --qa-dir <outside-repository>/clean-bootstrap
 ```
 

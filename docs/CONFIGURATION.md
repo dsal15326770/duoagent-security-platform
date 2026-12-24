@@ -16,7 +16,7 @@
 | `CANJIAN_DB_PATH` | H2 文件前缀，不带扩展名 |
 | `CANJIAN_WORKSPACES_DIR` | 每任务 Shared Store 根目录 |
 | `CANJIAN_LOG_FILE` | 后端日志路径 |
-| `CANJIAN_SKILL_ROOT` | 外部 pentest-skill 根目录 |
+| `CANJIAN_SKILL_ROOT` | pentest-skill 根目录；默认仓库内，亦可外置覆盖 |
 | `CANJIAN_PYTHON` | Python 解释器路径或命令 |
 | `CANJIAN_H2_CONSOLE` | 应保持 `false` |
 | `CANJIAN_JWT_SECRET` | 可由 Secret Store 注入；不得提交 Git |

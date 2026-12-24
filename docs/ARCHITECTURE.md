@@ -33,6 +33,9 @@ flowchart LR
         Continuity["ModelContinuityService"]
         Replay["PayloadReplayService"]
         NodeService["AgentNode / AuthorizedShell"]
+        KnowledgeOverlay["KnowledgeOverlayService"]
+        CustomAgent["CustomAgentService"]
+        C2Console["C2 操作记录 / 声明式插件"]
         VerifierRunner["VerifierRunnerService"]
     end
 
@@ -46,6 +49,9 @@ flowchart LR
     Controllers --> Continuity
     Controllers --> Replay
     Controllers --> NodeService
+    Controllers --> KnowledgeOverlay
+    Controllers --> CustomAgent
+    Controllers --> C2Console
     Controllers --> VerifierRunner
 
     subgraph Persistence["持久化层"]
@@ -61,13 +67,18 @@ flowchart LR
     Gate --> H2
     Finding --> H2
     Continuity --> H2
+    KnowledgeOverlay --> H2
+    CustomAgent --> H2
+    C2Console --> H2
+    CustomAgent --> Orchestrator
+    CustomAgent --> Continuity
     Orchestrator --> Workspace
     ControlPlane --> Workspace
     Gate --> Workspace
     Finding --> Evidence
     Continuity --> Evidence
 
-    Skill["外部 pentest-skill"] --> ControlPlane
+    Skill["仓库内独立 pentest-skill（可外置覆盖）"] --> ControlPlane
     Skill --> VerifierRunner
     Worker["外部模型适配器"] <-->|"连续性 API"| Continuity
     Client["跨平台客户端 Agent"] <-->|"HMAC Pull"| NodeService
@@ -84,7 +95,7 @@ flowchart TB
         BE["Spring Boot :18080"]
         DB[("data/db")]
         WS["data/workspaces"]
-        SkillRoot["外部 pentest-skill"]
+        SkillRoot["pentest-skill 技能目录"]
         FE -->|"/api 反向代理"| BE
         BE --> DB
         BE --> WS
@@ -119,9 +130,10 @@ flowchart TB
 | `/runs` | 任务中心 |
 | `/runs/:id` | 任务详情工作台 |
 | `/agents` | Agent DAG |
+| `/c2` | C2 操作台与审计记录 |
 | `/ledger` | 任务账本与 Verifier |
 | `/findings` | Finding 与 Payload History |
-| `/knowledge` | 技能和治理元数据 |
+| `/knowledge` | 技能知识与合规资料编辑、覆盖和自定义条目 |
 | `/settings` | 模型、MCP、客户端和权限配置 |
 
 路由守卫先恢复会话；未认证用户访问业务页面时跳转登录页。

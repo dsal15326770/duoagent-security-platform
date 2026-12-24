@@ -10,6 +10,7 @@ import com.canjian.multiagent.model.AgentNode;
 import com.canjian.multiagent.model.AgentNodeTask;
 import com.canjian.multiagent.security.AuthService;
 import com.canjian.multiagent.service.C2OperatorService;
+import com.canjian.multiagent.service.C2OperationLogService;
 import com.canjian.multiagent.service.AuthorizedShellService;
 import com.canjian.multiagent.service.ControlPlaneBridgeService;
 import com.canjian.multiagent.service.GatePolicyService;
@@ -26,6 +27,7 @@ public class ControlPlaneController {
     private final ControlPlaneBridgeService bridgeService;
     private final GatePolicyService gatePolicyService;
     private final C2OperatorService c2OperatorService;
+    private final C2OperationLogService c2OperationLogService;
     private final AuthorizedShellService authorizedShellService;
     private final AuthService authService;
 
@@ -33,12 +35,14 @@ public class ControlPlaneController {
             ControlPlaneBridgeService bridgeService,
             GatePolicyService gatePolicyService,
             C2OperatorService c2OperatorService,
+            C2OperationLogService c2OperationLogService,
             AuthorizedShellService authorizedShellService,
             AuthService authService
     ) {
         this.bridgeService = bridgeService;
         this.gatePolicyService = gatePolicyService;
         this.c2OperatorService = c2OperatorService;
+        this.c2OperationLogService = c2OperationLogService;
         this.authorizedShellService = authorizedShellService;
         this.authService = authService;
     }
@@ -224,7 +228,8 @@ public class ControlPlaneController {
     @PutMapping("/gate-policy")
     public Map<String, Object> updateGatePolicy(@PathVariable Long runId, @RequestBody Map<String, Object> body) {
         authService.requireRunAccess(runId);
-        return gatePolicyService.updatePolicy(runId, body);
+        return c2OperationLogService.execute(runId, "GATE_POLICY_UPDATE", body, null, null, null,
+                () -> gatePolicyService.updatePolicy(runId, body));
     }
 
     @PostMapping("/gate-policy/evaluate")
@@ -244,25 +249,44 @@ public class ControlPlaneController {
     @PostMapping("/c2/inspect")
     public Map<String, Object> c2Inspect(@PathVariable Long runId, @Valid @RequestBody C2BindingRequest body) {
         authService.requireRunAccess(runId);
-        return c2OperatorService.inspect(runId, body);
+        return c2OperationLogService.execute(runId, "INSPECT", body, null, null, null,
+                () -> c2OperatorService.inspect(runId, body));
     }
 
     @PostMapping("/c2/enqueue")
     public Map<String, Object> c2Enqueue(@PathVariable Long runId, @Valid @RequestBody C2EnqueueRequest body) {
         authService.requireRunAccess(runId);
-        return c2OperatorService.enqueue(runId, body);
+        Map<String, Object> input = new java.util.LinkedHashMap<>();
+        input.put("binding", body.binding()); input.put("command", body.command());
+        input.put("ttlSeconds", body.ttlSeconds()); input.put("byteAllowance", body.byteAllowance());
+        input.put("sleepSeconds", body.sleepSeconds());
+        return c2OperationLogService.execute(runId, "ENQUEUE", input,
+                body.operatorToken(), null, null, () -> c2OperatorService.enqueue(runId, body));
     }
 
     @PostMapping("/c2/ack")
     public Map<String, Object> c2Acknowledge(@PathVariable Long runId, @Valid @RequestBody C2AckRequest body) {
         authService.requireRunAccess(runId);
-        return c2OperatorService.acknowledge(runId, body);
+        return c2OperationLogService.execute(runId, "ACK", Map.of(
+                "commandId", body.commandId(), "operatorId", body.operatorId(), "nonce", body.nonce(),
+                "status", body.status(), "callbackDelta", body.callbackDelta() == null ? 0 : body.callbackDelta(),
+                "requestBytes", body.requestBytes() == null ? 0 : body.requestBytes(),
+                "responseBytes", body.responseBytes() == null ? 0 : body.responseBytes()),
+                body.operatorToken(), null, null, () -> c2OperatorService.acknowledge(runId, body));
     }
 
     @PostMapping("/c2/queue-action")
     public Map<String, Object> c2QueueAction(@PathVariable Long runId, @Valid @RequestBody C2QueueActionRequest body) {
         authService.requireRunAccess(runId);
-        return c2OperatorService.queueAction(runId, body);
+        Map<String, Object> input = new java.util.LinkedHashMap<>();
+        input.put("action", body.action());
+        input.put("sessionId", body.sessionId());
+        input.put("commandId", body.commandId());
+        input.put("operatorId", body.operatorId());
+        input.put("nonce", body.nonce());
+        input.put("killSwitchId", body.killSwitchId());
+        return c2OperationLogService.execute(runId, "QUEUE_ACTION", input, body.operatorToken(), null, null,
+                () -> c2OperatorService.queueAction(runId, body));
     }
 
     // ---- Run-bound, HMAC-pulled authorized shell (real execution occurs only on the bound client node) ----
@@ -287,14 +311,25 @@ public class ControlPlaneController {
     ) {
         authService.requireRunAccess(runId);
         authService.requireAdmin();
-        return authorizedShellService.bindNode(runId, nodeId, body == null ? null : body.authorizationConfirmed());
+        AgentNode[] result = new AgentNode[1];
+        c2OperationLogService.execute(runId, "SHELL_NODE_BIND", Map.of("nodeId", nodeId,
+                "confirmed", body != null && Boolean.TRUE.equals(body.authorizationConfirmed())), null, null, null, () -> {
+            result[0] = authorizedShellService.bindNode(runId, nodeId, body == null ? null : body.authorizationConfirmed());
+            return Map.of("nodeId", result[0].getNodeId(), "status", result[0].getStatus());
+        });
+        return result[0];
     }
 
     @PostMapping("/c2/shell/nodes/{nodeId}/unbind")
     public AgentNode unbindShellNode(@PathVariable Long runId, @PathVariable String nodeId) {
         authService.requireRunAccess(runId);
         authService.requireAdmin();
-        return authorizedShellService.unbindNode(runId, nodeId);
+        AgentNode[] result = new AgentNode[1];
+        c2OperationLogService.execute(runId, "SHELL_NODE_UNBIND", Map.of("nodeId", nodeId), null, null, null, () -> {
+            result[0] = authorizedShellService.unbindNode(runId, nodeId);
+            return Map.of("nodeId", result[0].getNodeId(), "status", result[0].getStatus());
+        });
+        return result[0];
     }
 
     @PostMapping("/c2/shell/dispatch")
@@ -303,7 +338,18 @@ public class ControlPlaneController {
             @Valid @RequestBody AuthorizedShellDispatchRequest body
     ) {
         authService.requireRunAccess(runId);
-        return authorizedShellService.dispatch(runId, body);
+        Map<String, Object> input = new java.util.LinkedHashMap<>();
+        input.put("nodeId", body.nodeId()); input.put("commandSha256", sha256(body.command()));
+        input.put("shell", body.shell()); input.put("cwd", body.cwd());
+        input.put("stdinProvided", body.stdin() != null && !body.stdin().isEmpty());
+        input.put("timeoutSeconds", body.timeoutSeconds()); input.put("outputLimitBytes", body.outputLimitBytes());
+        input.put("justification", body.justification()); input.put("confirmed", body.authorizationConfirmed());
+        AgentNodeTask[] result = new AgentNodeTask[1];
+        c2OperationLogService.execute(runId, "SHELL_DISPATCH", input, null, null, null, () -> {
+            result[0] = authorizedShellService.dispatch(runId, body);
+            return Map.of("taskId", result[0].getTaskId(), "nodeId", result[0].getNodeId(), "status", result[0].getStatus());
+        });
+        return result[0];
     }
 
     @GetMapping("/c2/shell/tasks")
@@ -315,7 +361,23 @@ public class ControlPlaneController {
     @PostMapping("/c2/shell/tasks/{taskId}/cancel")
     public AgentNodeTask cancelShellTask(@PathVariable Long runId, @PathVariable String taskId) {
         authService.requireRunAccess(runId);
-        return authorizedShellService.cancelPending(runId, taskId);
+        AgentNodeTask[] result = new AgentNodeTask[1];
+        c2OperationLogService.execute(runId, "SHELL_CANCEL", Map.of("taskId", taskId), null, null, null, () -> {
+            result[0] = authorizedShellService.cancelPending(runId, taskId);
+            return Map.of("taskId", result[0].getTaskId(), "nodeId", result[0].getNodeId(), "status", result[0].getStatus());
+        });
+        return result[0];
+    }
+
+    private static String sha256(String value) {
+        if (value == null) return "";
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     @PostMapping("/credential-scan")

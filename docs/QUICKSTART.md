@@ -15,8 +15,8 @@
 | Java | 21 | Spring Boot 后端 |
 | Gradle | 可执行 `gradle --version` | 构建后端；仓库无可用 Wrapper 时必须安装 |
 | Node.js/npm | 当前 LTS | 构建和运行 Vue 前端 |
-| Python | 3.x | 执行外部 pentest-skill Verifier |
-| pentest-skill | 与平台声明版本匹配 | 65 Agent、Schema、工具画像和验证脚本 |
+| Python | 3.x | 执行仓库内 pentest-skill Verifier |
+| pentest-skill | 随仓库提供，可由环境变量替换 | 65 Agent、Schema、知识资料和验证脚本 |
 
 先执行无副作用的版本检查：
 
@@ -30,12 +30,12 @@ python --version
 
 ## 3. 目录布局
 
-建议将源码、外部技能依赖和运行数据分开：
+建议将源码/技能包和运行数据分开：
 
 ```text
 <workspace>/
 ├─ canjian-multi-agent-security-platform/
-├─ pentest-skill/
+│  └─ pentest-skill/
 └─ canjian-multi-agent-security-platform-data/
    ├─ db/
    ├─ logs/
@@ -50,7 +50,7 @@ python --version
 ### Windows PowerShell
 
 ```powershell
-$env:CANJIAN_SKILL_ROOT = "<workspace>\pentest-skill"
+$env:CANJIAN_SKILL_ROOT = "<workspace>\canjian-multi-agent-security-platform\pentest-skill"
 $env:CANJIAN_DATA_DIR = "<workspace>\canjian-multi-agent-security-platform-data"
 $env:CANJIAN_DB_PATH = "<workspace>\canjian-multi-agent-security-platform-data\db\canjian_multi_agent_security_platform"
 $env:CANJIAN_WORKSPACES_DIR = "<workspace>\canjian-multi-agent-security-platform-data\workspaces"
@@ -61,7 +61,7 @@ $env:CANJIAN_ADMIN_PASSWORD = "<strong-bootstrap-password>"
 ### Linux Bash
 
 ```bash
-export CANJIAN_SKILL_ROOT="<workspace>/pentest-skill"
+export CANJIAN_SKILL_ROOT="<workspace>/canjian-multi-agent-security-platform/pentest-skill"
 export CANJIAN_DATA_DIR="<workspace>/canjian-multi-agent-security-platform-data"
 export CANJIAN_DB_PATH="<workspace>/canjian-multi-agent-security-platform-data/db/canjian_multi_agent_security_platform"
 export CANJIAN_WORKSPACES_DIR="<workspace>/canjian-multi-agent-security-platform-data/workspaces"
@@ -139,7 +139,7 @@ HTTP 200 只证明平台本身在线，不证明外部依赖已就绪。登录�
 4. 在“用户与权限管理”中为日常使用创建普通用户。
 5. 管理员账户只用于用户、模型、MCP、代理、客户端节点、独立 QA 和高风险专项治理；日常评估任务使用普通用户。
 
-## 9. 绑定外部 pentest-skill
+## 9. 检查内置技能包或绑定外置版本
 
 启动后检查技能摘要页面：
 
@@ -149,7 +149,7 @@ HTTP 200 只证明平台本身在线，不证明外部依赖已就绪。登录�
 
 如果技能不可用：
 
-1. 确认 `CANJIAN_SKILL_ROOT` 指向技能根目录；
+1. 确认 `CANJIAN_SKILL_ROOT` 指向仓库内 `pentest-skill/`；若机器上原先设置了用户级外置路径，启动器会优先使用它，可在当前终端显式改为仓库内路径后再启动；
 2. 确认存在 `references/_meta/agents-registry.json`；
 3. 确认存在 `verifier/gate-manifest.json`；
 4. 确认后端进程账户有只读权限；

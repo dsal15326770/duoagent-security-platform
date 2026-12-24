@@ -74,6 +74,19 @@ public class AgentTaskExecution {
     @Column(columnDefinition = "CLOB")
     private String customTaskPrompt;
 
+    /** Immutable provenance link: editing a definition never rewrites an existing run task. */
+    private Long customDefinitionId;
+
+    @Column(columnDefinition = "CLOB")
+    private String customDefinitionPrompt;
+
+    @Column(length = 128)
+    private String customKnowledgePath;
+
+    /** Untrusted reference material captured at task creation, never an executable policy. */
+    @Column(columnDefinition = "CLOB")
+    private String customKnowledgeSnapshot;
+
     @Column(length = 1000)
     private String customTargetScope;
 
@@ -152,6 +165,14 @@ public class AgentTaskExecution {
     public void setExecutionNotes(String executionNotes) { this.executionNotes = executionNotes; }
     public String getCustomTaskPrompt() { return customTaskPrompt; }
     public void setCustomTaskPrompt(String customTaskPrompt) { this.customTaskPrompt = customTaskPrompt; }
+    public Long getCustomDefinitionId() { return customDefinitionId; }
+    public void setCustomDefinitionId(Long customDefinitionId) { this.customDefinitionId = customDefinitionId; }
+    public String getCustomDefinitionPrompt() { return customDefinitionPrompt; }
+    public void setCustomDefinitionPrompt(String customDefinitionPrompt) { this.customDefinitionPrompt = customDefinitionPrompt; }
+    public String getCustomKnowledgePath() { return customKnowledgePath; }
+    public void setCustomKnowledgePath(String customKnowledgePath) { this.customKnowledgePath = customKnowledgePath; }
+    public String getCustomKnowledgeSnapshot() { return customKnowledgeSnapshot; }
+    public void setCustomKnowledgeSnapshot(String customKnowledgeSnapshot) { this.customKnowledgeSnapshot = customKnowledgeSnapshot; }
     public String getCustomTargetScope() { return customTargetScope; }
     public void setCustomTargetScope(String customTargetScope) { this.customTargetScope = customTargetScope; }
     public Long getAssignedModelConfigId() { return assignedModelConfigId; }

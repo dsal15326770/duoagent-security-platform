@@ -2,6 +2,8 @@ package com.canjian.multiagent.controller;
 
 import com.canjian.multiagent.dto.SkillRegistryDtos.*;
 import com.canjian.multiagent.security.AuthService;
+import com.canjian.multiagent.service.KnowledgeOverlayService;
+import com.canjian.multiagent.service.KnowledgeOverlayService.*;
 import com.canjian.multiagent.service.SkillRegistryService;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,10 +16,12 @@ import java.util.Map;
 public class SkillController {
 
     private final SkillRegistryService skillRegistry;
+    private final KnowledgeOverlayService knowledge;
     private final AuthService authService;
 
-    public SkillController(SkillRegistryService skillRegistry, AuthService authService) {
+    public SkillController(SkillRegistryService skillRegistry, KnowledgeOverlayService knowledge, AuthService authService) {
         this.skillRegistry = skillRegistry;
+        this.knowledge = knowledge;
         this.authService = authService;
     }
 
@@ -77,19 +81,55 @@ public class SkillController {
     }
 
     @GetMapping("/files")
-    public List<FileTreeItem> files(@RequestParam(required = false) String category) {
-        return skillRegistry.getFileTree().stream()
-                .filter(f -> category == null || category.isBlank() || "ALL".equalsIgnoreCase(category) || category.equalsIgnoreCase(f.category()))
-                .toList();
+    public List<EditableFile> files(@RequestParam(required = false) String category) {
+        return knowledge.files(category);
     }
 
     @GetMapping("/file-content")
     public Map<String, String> fileContent(@RequestParam String path) throws IOException {
-        return Map.of("path", path, "content", skillRegistry.readSkillFile(path));
+        return Map.of("path", path, "content", knowledge.fileContent(path));
+    }
+
+    @PutMapping("/files/content")
+    public EditableFile saveFile(@RequestBody SaveFileRequest request) {
+        authService.requireAdmin();
+        return knowledge.saveFile(request);
+    }
+
+    @PostMapping("/files/custom")
+    public EditableFile createFile(@RequestBody CreateFileRequest request) {
+        authService.requireAdmin();
+        return knowledge.createFile(request);
+    }
+
+    @DeleteMapping("/files/content")
+    public Map<String, Boolean> deleteFile(@RequestParam String path) {
+        authService.requireAdmin();
+        knowledge.deleteFile(path);
+        return Map.of("deleted", true);
     }
 
     @GetMapping("/compliance-regions")
-    public List<ComplianceRegion> complianceRegions() {
-        return skillRegistry.getComplianceRegions();
+    public List<ComplianceView> complianceRegions() {
+        return knowledge.compliance();
+    }
+
+    @PostMapping("/compliance-regions")
+    public ComplianceView createCompliance(@RequestBody ComplianceRegion region) {
+        authService.requireAdmin();
+        return knowledge.createCompliance(region);
+    }
+
+    @PutMapping("/compliance-regions/{code}")
+    public ComplianceView saveCompliance(@PathVariable String code, @RequestBody ComplianceRegion region) {
+        authService.requireAdmin();
+        return knowledge.saveCompliance(code, region);
+    }
+
+    @DeleteMapping("/compliance-regions/{code}")
+    public Map<String, Boolean> deleteCompliance(@PathVariable String code) {
+        authService.requireAdmin();
+        knowledge.deleteCompliance(code);
+        return Map.of("deleted", true);
     }
 }

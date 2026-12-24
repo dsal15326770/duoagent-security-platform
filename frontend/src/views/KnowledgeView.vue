@@ -8,6 +8,7 @@ import type {
   ComplianceRegion,
   IntelSourceSpec,
   SchemaCatalogItem,
+  SkillFileEntry,
   ToolchainProfileSpec,
   VulnClassSpec
 } from '@/types'
@@ -31,9 +32,23 @@ const schemas = ref<SchemaCatalogItem[]>([])
 const vulnClasses = ref<VulnClassSpec[]>([])
 const intelSources = ref<IntelSourceSpec[]>([])
 const compliance = ref<ComplianceRegion[]>([])
-const skillFiles = ref<{ relativePath: string; name: string; category: string; sizeBytes: number }[]>([])
+const skillFiles = ref<SkillFileEntry[]>([])
 const selectedFile = ref('')
 const selectedContent = ref('')
+const selectedFileMeta = computed(() => skillFiles.value.find((f) => f.relativePath === selectedFile.value))
+const fileEditing = ref(false)
+const fileDraft = ref('')
+const fileCreating = ref(false)
+const fileOnlyCustom = ref(false)
+const newFileSlug = ref('')
+const newFileTitle = ref('')
+const newFileContent = ref('')
+const compEditing = ref(false)
+const compCreating = ref(false)
+const emptyCompliance = (): ComplianceRegion => ({ code: '', name: '', laws: '', keyRules: '', disclosurePath: '', crossBorderRestricted: false, source: 'CUSTOM' })
+const compDraft = ref<ComplianceRegion>(emptyCompliance())
+const feedback = ref('')
+const busy = ref(false)
 const inspectedAgent = ref<AgentSpec | null>(null)
 const search = ref('')
 
@@ -95,10 +110,96 @@ async function loadAll() {
 }
 
 async function openFile(path: string) {
-  selectedFile.value = path
-  const res = await api.getSkillFileContent(path)
-  selectedContent.value = res.content
-  tab.value = 'files'
+  try {
+    const res = await api.getSkillFileContent(path)
+    selectedFile.value = path
+    selectedContent.value = res.content
+    fileDraft.value = res.content
+    fileEditing.value = false
+    tab.value = 'files'
+    feedback.value = ''
+  } catch (error) { showError(error) }
+}
+
+function showError(error: unknown) {
+  const response = error as { response?: { data?: { error?: string } }; message?: string }
+  feedback.value = response?.response?.data?.error || response?.message || '操作失败'
+}
+
+async function saveFile() {
+  if (!store.isAdmin || !selectedFile.value || !selectedFileMeta.value?.editable || busy.value) return
+  busy.value = true
+  try {
+    await api.saveSkillFile(selectedFile.value, fileDraft.value)
+    skillFiles.value = await api.getSkillFiles()
+    selectedContent.value = fileDraft.value
+    fileEditing.value = false
+    feedback.value = '知识文档已保存至平台数据库；外置技能原件和执行器未修改。'
+  } catch (error) { showError(error) } finally { busy.value = false }
+}
+
+async function createFile() {
+  if (!store.isAdmin || busy.value) return
+  busy.value = true
+  try {
+    const created = await api.createSkillFile(newFileSlug.value.trim(), newFileTitle.value.trim(), newFileContent.value)
+    skillFiles.value = await api.getSkillFiles()
+    fileCreating.value = false
+    newFileSlug.value = ''
+    newFileTitle.value = ''
+    newFileContent.value = ''
+    await openFile(created.relativePath)
+    feedback.value = '自定义知识文档已保存至平台数据库。'
+  } catch (error) { showError(error) } finally { busy.value = false }
+}
+
+async function removeFile() {
+  if (!store.isAdmin || !selectedFileMeta.value || selectedFileMeta.value.source === 'UPSTREAM' || busy.value) return
+  const path = selectedFile.value
+  const wasCustom = selectedFileMeta.value.source === 'CUSTOM'
+  busy.value = true
+  try {
+    await api.deleteSkillFile(path)
+    skillFiles.value = await api.getSkillFiles()
+    if (wasCustom) {
+      selectedFile.value = ''
+      selectedContent.value = ''
+      fileDraft.value = ''
+    } else {
+      await openFile(path)
+    }
+    feedback.value = wasCustom ? '自定义知识文档已删除。' : '已撤销覆盖，恢复展示外置技能包原文。'
+  } catch (error) { showError(error) } finally { busy.value = false }
+}
+
+function beginCompliance(region?: ComplianceRegion) {
+  compDraft.value = region ? { ...region } : emptyCompliance()
+  compCreating.value = !region
+  compEditing.value = true
+  feedback.value = ''
+}
+
+async function saveCompliance() {
+  if (!store.isAdmin || busy.value) return
+  busy.value = true
+  try {
+    const { source: _source, ...payload } = compDraft.value
+    if (compCreating.value) await api.createComplianceRegion(payload)
+    else await api.saveComplianceRegion(compDraft.value.code, payload)
+    compliance.value = await api.getComplianceRegions()
+    compEditing.value = false
+    feedback.value = '合规资料已保存至平台数据库。此资料供参考，不会放宽任务授权门禁。'
+  } catch (error) { showError(error) } finally { busy.value = false }
+}
+
+async function removeCompliance(region: ComplianceRegion) {
+  if (!store.isAdmin || region.source === 'UPSTREAM' || busy.value) return
+  busy.value = true
+  try {
+    await api.deleteComplianceRegion(region.code)
+    compliance.value = await api.getComplianceRegions()
+    feedback.value = region.source === 'CUSTOM' ? '自定义地区合规资料已删除。' : '已撤销覆盖，恢复平台原始合规资料。'
+  } catch (error) { showError(error) } finally { busy.value = false }
 }
 
 async function reloadFromDisk() {
@@ -120,14 +221,16 @@ onMounted(loadAll)
         <button class="tab-btn" :class="{ active: tab === 'schemas' }" @click="tab = 'schemas'">Schema 与模板（{{ schemas.length }}/{{ templateFiles.length }}）</button>
         <button class="tab-btn" :class="{ active: tab === 'vulns' }" @click="tab = 'vulns'">121 漏洞类（{{ vulnClasses.length }}）</button>
         <button class="tab-btn" :class="{ active: tab === 'intel' }" @click="tab = 'intel'">情报源（{{ intelSources.length }}）</button>
-        <button class="tab-btn" :class="{ active: tab === 'compliance' }" @click="tab = 'compliance'">9 地区合规</button>
+        <button class="tab-btn" :class="{ active: tab === 'compliance' }" @click="tab = 'compliance'">地区合规（{{ compliance.length }}）</button>
         <button class="tab-btn" :class="{ active: tab === 'files' }" @click="tab = 'files'">技能包全量文件（{{ skillFiles.length }}）</button>
       </div>
       <div style="display:flex;gap:8px;align-items:center">
         <input class="input" v-model="search" placeholder="输入关键字检索..." style="width:200px" />
-        <button class="btn btn-sm btn-primary" @click="reloadFromDisk"><RefreshCw :size="13" /> 重载本地技能包</button>
+        <button v-if="store.isAdmin" class="btn btn-sm btn-primary" @click="reloadFromDisk"><RefreshCw :size="13" /> 重载本地技能包</button>
       </div>
     </div>
+    <div v-if="feedback" class="glass-card kb-feedback" role="status">{{ feedback }}</div>
+    <div class="glass-card kb-boundary">知识文档与地区合规可在平台数据库中编辑或新增；外置 pentest-skill 原件、Agent 执行契约、Verifier、Schema 和门禁不因这里的编辑而变化。执行性配置请使用相应专用模块。</div>
 
     <!-- 65 Agent Contracts -->
     <div class="glass-card" v-if="tab === 'agents'" style="overflow-x:auto">
@@ -405,7 +508,24 @@ onMounted(loadAll)
     </div>
 
     <!-- Compliance Regions -->
-    <div class="comp-grid" v-else-if="tab === 'compliance'">
+    <div v-else-if="tab === 'compliance'">
+      <div class="kb-toolbar">
+        <span>来源：原始 / 平台覆盖 / 自定义。合规资料仅供评估参考，不会扩大授权范围。</span>
+        <button v-if="store.isAdmin" class="btn btn-sm btn-primary" @click="beginCompliance()">新增地区合规</button>
+      </div>
+      <form v-if="compEditing && store.isAdmin" class="glass-card kb-editor" @submit.prevent="saveCompliance">
+        <h3>{{ compCreating ? '新增地区合规' : `编辑 ${compDraft.code}` }}</h3>
+        <div class="kb-form-grid">
+          <label>地区代码<input v-model="compDraft.code" class="input" :disabled="!compCreating" required maxlength="16" placeholder="例如 APAC" /></label>
+          <label>地区名称<input v-model="compDraft.name" class="input" required maxlength="120" /></label>
+          <label>核心法规<textarea v-model="compDraft.laws" class="input" required maxlength="4000" rows="3" /></label>
+          <label>合规要点<textarea v-model="compDraft.keyRules" class="input" required maxlength="8000" rows="3" /></label>
+          <label>协调披露<input v-model="compDraft.disclosurePath" class="input" required maxlength="500" /></label>
+          <label class="kb-check"><input v-model="compDraft.crossBorderRestricted" type="checkbox" /> 跨境数据受限</label>
+        </div>
+        <div class="kb-actions"><button class="btn btn-sm btn-primary" type="submit" :disabled="busy">保存</button><button class="btn btn-sm" type="button" @click="compEditing = false">取消</button></div>
+      </form>
+      <div class="comp-grid">
       <div v-for="r in compliance" :key="r.code" class="glass-card comp-card">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <h3 style="margin:0;font-size:15px;color:var(--text-primary)">{{ r.name }}（{{ r.code }}）</h3>
@@ -413,17 +533,28 @@ onMounted(loadAll)
             {{ r.crossBorderRestricted ? '跨境数据受限' : '遵循授权边界' }}
           </span>
         </div>
+        <div class="kb-source">{{ r.source === 'CUSTOM' ? '自定义' : r.source === 'OVERRIDE' ? '平台覆盖' : '原始' }}</div>
         <div class="comp-row"><strong>核心法规：</strong>{{ r.laws }}</div>
         <div class="comp-row"><strong>合规要点：</strong>{{ r.keyRules }}</div>
         <div class="comp-row"><strong>协调披露：</strong><span class="pill pill-cyan">{{ r.disclosurePath }}</span></div>
+        <div v-if="store.isAdmin" class="kb-actions"><button class="btn btn-sm" @click="beginCompliance(r)">编辑</button><button v-if="r.source !== 'UPSTREAM'" class="btn btn-sm" @click="removeCompliance(r)">{{ r.source === 'CUSTOM' ? '删除' : '恢复原始' }}</button></div>
+      </div>
       </div>
     </div>
 
     <!-- Skill Files Viewer -->
-    <div class="glass-card file-browser" v-else-if="tab === 'files'">
+    <div v-else-if="tab === 'files'">
+      <div class="kb-toolbar"><span>自定义知识文档存入数据库，可供引用；只读执行脚本不可编辑。保存现有文档仅覆盖平台显示，不改外置原件。</span><div class="kb-actions"><button class="btn btn-sm" @click="fileOnlyCustom = !fileOnlyCustom">{{ fileOnlyCustom ? '显示全部文件' : '只看自定义知识' }}</button><button v-if="store.isAdmin" class="btn btn-sm btn-primary" @click="fileCreating = !fileCreating">新增知识文档</button></div></div>
+      <form v-if="fileCreating && store.isAdmin" class="glass-card kb-editor" @submit.prevent="createFile">
+        <h3>新增自定义知识文档</h3>
+        <div class="kb-form-grid"><label>文档标识<input v-model="newFileSlug" class="input" required maxlength="80" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]*" placeholder="例如 web-audit-notes" /></label><label>标题<input v-model="newFileTitle" class="input" required maxlength="120" /></label></div>
+        <label>内容（Markdown，最多 500 KB）<textarea v-model="newFileContent" class="input kb-textarea" rows="8" /></label>
+        <div class="kb-actions"><button class="btn btn-sm btn-primary" type="submit" :disabled="busy">保存</button><button class="btn btn-sm" type="button" @click="fileCreating = false">取消</button></div>
+      </form>
+    <div class="glass-card file-browser">
       <div class="file-list">
         <div
-          v-for="f in skillFiles.filter((x) => !search || x.relativePath.toLowerCase().includes(search.toLowerCase()))"
+          v-for="f in skillFiles.filter((x) => (!fileOnlyCustom || x.source === 'CUSTOM') && (!search || (x.relativePath + x.name).toLowerCase().includes(search.toLowerCase())))"
           :key="f.relativePath"
           class="file-row mono"
           :class="{ active: selectedFile === f.relativePath }"
@@ -431,9 +562,24 @@ onMounted(loadAll)
         >
           <FileText :size="13" />
           <span>{{ f.relativePath }}</span>
+          <span v-if="f.source !== 'UPSTREAM'" class="kb-source">{{ f.source === 'CUSTOM' ? '自定义' : '覆盖' }}</span>
         </div>
       </div>
-      <pre class="file-preview mono">{{ selectedContent || '点击左侧任意技能包文件即可在线查阅内容...' }}</pre>
+      <div class="kb-preview-wrap">
+        <div v-if="selectedFileMeta" class="kb-preview-head">
+          <span class="mono">{{ selectedFileMeta.relativePath }}</span>
+          <span class="kb-source">{{ selectedFileMeta.source === 'CUSTOM' ? '自定义' : selectedFileMeta.source === 'OVERRIDE' ? '平台覆盖' : '外置原始' }}</span>
+          <div v-if="store.isAdmin" class="kb-actions">
+            <button v-if="selectedFileMeta.editable && !fileEditing" class="btn btn-sm" @click="fileDraft = selectedContent; fileEditing = true">编辑</button>
+            <button v-if="fileEditing" class="btn btn-sm btn-primary" :disabled="busy" @click="saveFile">保存</button>
+            <button v-if="fileEditing" class="btn btn-sm" @click="fileEditing = false">取消</button>
+            <button v-if="selectedFileMeta.source !== 'UPSTREAM'" class="btn btn-sm" :disabled="busy" @click="removeFile">{{ selectedFileMeta.source === 'CUSTOM' ? '删除' : '恢复原始' }}</button>
+          </div>
+        </div>
+        <textarea v-if="fileEditing" v-model="fileDraft" class="input kb-textarea kb-full-editor" maxlength="500000" aria-label="编辑知识文档内容" />
+        <pre v-else class="file-preview mono">{{ selectedFile ? selectedContent : '点击左侧任意技能包文件即可在线查阅内容...' }}</pre>
+      </div>
+    </div>
     </div>
   </div>
 </template>
@@ -441,6 +587,20 @@ onMounted(loadAll)
 <style scoped>
 .kb-page { display: flex; flex-direction: column; gap: 14px; }
 .kb-header { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kb-feedback { padding: 10px 14px; font-size: 12px; color: var(--accent-cyan); }
+.kb-boundary { padding: 9px 14px; font-size: 11.5px; line-height: 1.5; color: var(--text-muted); }
+.kb-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 10px; color: var(--text-muted); font-size: 12px; }
+.kb-editor { padding: 15px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; }
+.kb-editor h3 { margin: 0 0 4px; font-size: 14px; }
+.kb-editor label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-secondary); }
+.kb-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kb-editor .kb-check { flex-direction: row; align-items: center; }
+.kb-actions { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.kb-source { color: var(--accent-cyan); font-size: 10px; white-space: nowrap; }
+.kb-textarea { width: 100%; min-height: 140px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+.kb-full-editor { height: 520px; min-height: 300px; border: 0; border-radius: 0; }
+.kb-preview-wrap { display: flex; flex-direction: column; min-width: 0; }
+.kb-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; font-size: 11px; }
 .mode-tabs { display: inline-flex; background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 3px; flex-wrap: wrap; gap: 2px; }
 .tab-btn { border: none; background: transparent; color: var(--text-secondary); padding: 5px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tab-btn.active { background: rgba(14, 165, 233, 0.16); color: var(--accent-cyan); }
@@ -472,5 +632,5 @@ onMounted(loadAll)
 .file-row { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer; }
 .file-row:hover, .file-row.active { background: var(--bg-hover); color: var(--accent-cyan); font-weight: 600; }
 .file-preview { margin: 0; padding: 16px; max-height: 600px; overflow: auto; font-size: 12px; line-height: 1.55; color: var(--text-primary); white-space: pre-wrap; }
-@media (max-width: 1100px) { .tp-grid, .schema-split, .comp-grid, .cov-grid, .inspect-grid, .file-browser { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .tp-grid, .schema-split, .comp-grid, .cov-grid, .inspect-grid, .file-browser, .kb-form-grid { grid-template-columns: 1fr; } }
 </style>

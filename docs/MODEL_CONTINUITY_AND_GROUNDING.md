@@ -180,7 +180,7 @@ Agent 依赖、阶段、输入和输出来自版本化注册表，而不是由�
 
 ### 机械事实
 
-外部 pentest-skill Verifier 检查 Schema、上下文忠实度、端到端验证、回滚、凭据暴露和交付一致性。
+独立 pentest-skill Verifier 检查 Schema、上下文忠实度、端到端验证、回滚、凭据暴露和交付一致性。
 
 ## 10. 尚不能自动解决的问题
 

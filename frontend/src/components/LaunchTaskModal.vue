@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Cpu, Lock, Network, Plug, Rocket, ShieldCheck, SlidersHorizontal, Target, Wifi, Wrench, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
+import { customAgentsApi, type CustomAgentDefinition } from '@/api/customAgents'
 import { usePlatformStore } from '@/stores/platform'
 import type { AgentSpec, ConnectivityTestResult } from '@/types'
 import { AGENT_NAME_ZH, agentNameZh, connectivityStatusZh, modelProviderZh, teamZh } from '@/utils/zhMap'
@@ -22,6 +23,8 @@ const errorMsg = ref('')
 
 // 所有 65 个智能体元数据
 const allAgentSpecs = ref<AgentSpec[]>([])
+const customAgentSpecs = ref<CustomAgentDefinition[]>([])
+const customAgentLoadError = ref('')
 // 默认直接展示 #1 ~ #65 完整 65 智能体清单（也可一键切换按 17 业务模块批量勾选）
 const selectionTab = ref<'agents' | 'modules'>('agents')
 const agentSearch = ref('')
@@ -318,6 +321,7 @@ function onEngagementModeChange() {
 
 const selectedIdSet = computed(() => new Set(form.value.selectedAgentIds))
 const selectedSpecialCount = computed(() => form.value.selectedAgentIds.filter((id) => SPECIAL_AGENT_IDS.has(id)).length)
+const selectedCustomCount = computed(() => form.value.selectedAgentIds.filter((id) => id >= 1001).length)
 
 const ordered65Agents = computed(() => {
   const byId = new Map<number, AgentSpec>()
@@ -438,6 +442,11 @@ onMounted(async () => {
       allAgentSpecs.value = list
     }).catch(() => {})
   )
+  tasks.push(customAgentsApi.list().then((list) => {
+    customAgentSpecs.value = list.filter((agent) => agent.enabled)
+  }).catch((e: any) => {
+    customAgentLoadError.value = e?.response?.data?.error || e?.message || '自定义智能体列表加载失败'
+  }))
   await Promise.all(tasks)
   if (!form.value.modelConfigId) form.value.modelConfigId = defaultModelId.value
   if (!form.value.proxyProfileId) form.value.proxyProfileId = defaultProxyId.value
@@ -542,6 +551,24 @@ async function launchTask() {
     errorMsg.value = '请至少勾选 1 个协作智能体（支持 #1 ~ #65 任意单选或多选）'
     return
   }
+  if (selectedCustomCount.value > 0) {
+    if (!form.value.authorizationConfirmed || form.value.authorizationRef.trim().length < 6) {
+      errorMsg.value = '使用自定义智能体需勾选书面授权确认，并填写至少 6 字符的授权编号'
+      return
+    }
+    for (const id of form.value.selectedAgentIds.filter((value) => value >= 1001)) {
+      const agent = customAgentSpecs.value.find((item) => item.agentId === id)
+      if (!agent) {
+        errorMsg.value = `自定义智能体 #${id} 已停用或不存在，请刷新任务面板`
+        return
+      }
+      const missing = agent.dependsOnIds.filter((depId) => !form.value.selectedAgentIds.includes(depId))
+      if (missing.length) {
+        errorMsg.value = `自定义智能体 #${id} 需要一并选中上游 ${missing.map((depId) => `#${depId}`).join('、')}`
+        return
+      }
+    }
+  }
   if (form.value.proxyMode === 'PROFILE' && !form.value.proxyProfileId) {
     errorMsg.value = '请从代理池选择一个代理 IP 节点，或切换为直连/自定义代理模式'
     return
@@ -560,7 +587,7 @@ async function launchTask() {
           agentId: aid,
           customTaskPrompt: form.value.initialTaskPrompt.trim() || undefined,
           customTargetScope: form.value.initialTargetScope.trim() || undefined,
-          bypassDependencies: form.value.bypassDependencies
+          bypassDependencies: aid >= 1001 ? false : form.value.bypassDependencies
         }))
       : []
 
@@ -619,13 +646,22 @@ async function launchTask() {
     if (form.value.launchMode === 'auto-first-wave') {
       await api.advanceRunWave(run.id)
     } else if (form.value.launchMode === 'dispatch-selected') {
-      await api.batchAgentAction(run.id, {
-        agentIds: form.value.selectedAgentIds,
-        action: 'DISPATCH',
-        customTaskPrompt: form.value.initialTaskPrompt.trim() || undefined,
-        customTargetScope: form.value.initialTargetScope.trim() || undefined,
-        bypassDependencies: true
-      })
+      const builtinIds = form.value.selectedAgentIds.filter((id) => id < 1001)
+      if (builtinIds.length) {
+        await api.batchAgentAction(run.id, {
+          agentIds: builtinIds,
+          action: 'DISPATCH',
+          customTaskPrompt: form.value.initialTaskPrompt.trim() || undefined,
+          customTargetScope: form.value.initialTargetScope.trim() || undefined,
+          bypassDependencies: true
+        })
+      }
+      for (const id of form.value.selectedAgentIds.filter((value) => value >= 1001)) {
+        const custom = customAgentSpecs.value.find((item) => item.agentId === id)
+        if (custom && custom.dependsOnIds.length === 0) {
+          await api.executeAgentAction(run.id, id, { action: 'DISPATCH', bypassDependencies: false })
+        }
+      }
     }
 
     await Promise.all([store.loadRuns(), store.loadOverview(), store.loadSettings()])
@@ -739,11 +775,11 @@ async function launchTask() {
           </div>
         </div>
 
-        <div v-if="isAuthorizedRedTeam" class="special-auth-box">
+        <div v-if="isAuthorizedRedTeam || selectedCustomCount > 0" class="special-auth-box">
           <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;color:var(--sev-medium);line-height:1.55">
             <input type="checkbox" v-model="form.authorizationConfirmed" style="margin-top:3px" />
             <span>
-              <b>授权红队任务确认：</b>我确认已取得书面授权，目标、时间窗、允许动作和停止条件均已明确；平台仅在上述范围内按最终目标动态调配 Agent。任何问题必须附完整脱敏复现包，运行中 Agent 不会被自动伪造为完成，最终目标只能在不可绕过门禁通过后达成。
+              <b>{{ isAuthorizedRedTeam ? '授权红队任务确认' : '自定义智能体任务授权确认' }}：</b>我确认已取得书面授权，目标、时间窗、允许动作和停止条件均已明确；平台仅在上述范围内调配 Agent。任何问题必须附真实脱敏复现包，运行中 Agent 不会被自动伪造为完成。
             </span>
           </label>
         </div>
@@ -955,7 +991,7 @@ async function launchTask() {
           <div class="picker-head">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <strong style="font-size:13px;color:var(--text-primary)">协作智能体模块与全量清单（完整覆盖 #1 ~ #65 · 附所需检测工具说明）</strong>
-              <span class="pill pill-cyan mono">已选 {{ form.selectedAgentIds.length }} / 65 个</span>
+              <span class="pill pill-cyan mono">已选 {{ form.selectedAgentIds.length }} 个（内置 65 + 自定义 {{ customAgentSpecs.length }}）</span>
               <span v-if="selectedSpecialCount > 0" class="pill pill-amber mono">含专项门禁 {{ selectedSpecialCount }} 个</span>
             </div>
 
@@ -1042,6 +1078,22 @@ async function launchTask() {
                 <span>已选 {{ moduleSelectedCount(g) }}/{{ g.agentIds.length }}</span>
               </div>
               <div class="mod-desc">{{ g.desc }}</div>
+            </div>
+          </div>
+
+          <div class="directive-init-box">
+            <strong style="font-size:12px;color:var(--text-primary)">已保存的自定义智能体（可与内置节点一起编排）</strong>
+            <p v-if="customAgentLoadError" style="color:var(--sev-high);font-size:12px">{{ customAgentLoadError }}</p>
+            <p v-else-if="customAgentSpecs.length === 0" style="font-size:12px;color:var(--text-muted)">暂无已启用定义；请先在「智能体编排」页面由管理员创建并保存。</p>
+            <div v-else class="agent-65-grid" style="margin-top:9px">
+              <label v-for="agent in customAgentSpecs" :key="agent.agentId" class="agent-chip"
+                :class="{ checked: selectedIdSet.has(agent.agentId) }" @click.prevent="toggleSingleAgent(agent.agentId)">
+                <input type="checkbox" :checked="selectedIdSet.has(agent.agentId)" style="margin-top:2px;flex-shrink:0" />
+                <div class="ag-body">
+                  <div class="ag-top-line"><span class="mono" style="color:var(--accent-cyan);font-weight:700">#{{ agent.agentId }}</span><span class="ag-name">{{ agent.name }}</span></div>
+                  <div class="ag-tools-line">{{ agent.role }} · 依赖 {{ agent.dependsOnIds.length ? agent.dependsOnIds.map(id => `#${id}`).join('、') : '无' }}</div>
+                </div>
+              </label>
             </div>
           </div>
 

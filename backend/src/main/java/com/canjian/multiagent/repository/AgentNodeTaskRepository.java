@@ -14,4 +14,5 @@ public interface AgentNodeTaskRepository extends JpaRepository<AgentNodeTask, Lo
     List<AgentNodeTask> findByRunIdAndActionTypeOrderByCreatedAtDesc(Long runId, String actionType);
     List<AgentNodeTask> findTop100ByOrderByCreatedAtDesc();
     void deleteByNodeId(String nodeId);
+    void deleteByRunId(Long runId);
 }

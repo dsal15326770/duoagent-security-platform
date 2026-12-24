@@ -16,6 +16,7 @@ import {
   PanelLeft,
   Plus,
   PlusCircle,
+  Radio,
   RefreshCw,
   Rocket,
   Search,
@@ -79,6 +80,7 @@ const navGroups = computed(() => [
       { to: '/', label: '安全态势大屏', icon: Activity, badge: null as number | null },
       { to: '/runs', label: '测试任务中心', icon: Layers, badge: activeRunsCount.value || null },
       { to: '/agents', label: '智能体编排台', icon: Network, badge: null as number | null },
+      { to: '/c2', label: 'C2 操作台', icon: Radio, badge: null as number | null },
       { to: '/findings', label: '安全问题台账', icon: Bug, badge: criticalHighCount.value || null },
       { to: '/ledger', label: '任务账本校验', icon: ShieldCheck, badge: null as number | null }
     ]
@@ -138,10 +140,10 @@ function openProxySettings() {
     <!-- ARTEX-inspired Collapsible Grouped Sidebar -->
     <aside class="studio-sidebar">
       <div class="brand-row" @click="router.push('/')" title="返回安全态势大屏">
-        <div class="brand-mark">残剑</div>
+        <img class="brand-mark" src="/canjian-logo.png" alt="残剑标志" />
         <div v-if="!store.sidebarCollapsed" class="brand-text">
           <div class="brand-name">残剑多智能体安全检测平台</div>
-          <div class="brand-sub">65 智能体安全协作平台</div>
+          <div class="brand-sub">可扩展智能体安全协作平台</div>
         </div>
       </div>
 
@@ -186,7 +188,7 @@ function openProxySettings() {
 
         <div class="footer-meta mono" v-if="store.skillSummary">
           <span class="pulse-dot" :class="store.skillSummary.skillAvailable ? 'online' : 'offline'"></span>
-          <span>v{{ store.skillSummary.schemaVersion }} · {{ store.skillSummary.totalAgents }} 智能体 · {{ store.skillSummary.totalManifestGates || store.skillSummary.totalVerifierScripts }} 门禁</span>
+          <span>技能包 v{{ store.skillSummary.schemaVersion }} · {{ store.skillSummary.totalAgents }} 内置智能体 · {{ store.skillSummary.totalManifestGates || store.skillSummary.totalVerifierScripts }} 门禁</span>
         </div>
       </div>
     </aside>
@@ -212,9 +214,9 @@ function openProxySettings() {
 
         <div class="tb-right">
           <!-- Global Command Palette Search Trigger (Ctrl+K) -->
-          <button class="search-trigger" @click="showCommandSearch = true" title="快捷检索页面、任务与 #1~#65 智能体">
+          <button class="search-trigger" @click="showCommandSearch = true" title="快捷检索页面、任务与内置智能体">
             <Search :size="13" />
-            <span>搜索任务 / #1~#65</span>
+            <span>搜索任务 / 智能体</span>
             <span class="kbd">Ctrl+K</span>
           </button>
 
@@ -330,14 +332,7 @@ function openProxySettings() {
 .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #0ea5e9, #4f46e5);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 12.5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  object-fit: contain;
   flex-shrink: 0;
 }
 

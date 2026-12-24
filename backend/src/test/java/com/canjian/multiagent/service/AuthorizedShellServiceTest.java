@@ -116,4 +116,20 @@ class AuthorizedShellServiceTest {
         );
         assertThrows(IllegalStateException.class, () -> service.dispatch(9L, request));
     }
+
+    @Test
+    void unbindRevokesRunReferenceAndShellActionBeforeRunDeletion() {
+        node.setAllowedActionsJson("[\"HEALTH_CHECK\",\"AUTHORIZED_SHELL\"]");
+        node.setShellBoundBy("admin");
+        node.setShellBoundAt(java.time.Instant.now());
+        when(nodeRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskRepo.findByRunIdAndActionTypeOrderByCreatedAtDesc(9L, "AUTHORIZED_SHELL"))
+                .thenReturn(List.of());
+        AgentNode result = service.unbindNode(9L, node.getNodeId());
+        assertNull(result.getAuthorizedRunId());
+        assertNull(result.getShellBoundBy());
+        assertNull(result.getShellBoundAt());
+        assertFalse(result.getAllowedActionsJson().contains("AUTHORIZED_SHELL"));
+        verify(nodeRepo).save(node);
+    }
 }

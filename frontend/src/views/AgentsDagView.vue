@@ -16,6 +16,7 @@ import LaunchTaskModal from '@/components/LaunchTaskModal.vue'
 import QuickFindingModal from '@/components/QuickFindingModal.vue'
 import AgentWorkbenchPanel from '@/components/AgentWorkbenchPanel.vue'
 import AgentTopologyExplorer from '@/components/AgentTopologyExplorer.vue'
+import CustomAgentsPanel from '@/components/CustomAgentsPanel.vue'
 
 const store = usePlatformStore()
 const route = useRoute()
@@ -272,6 +273,8 @@ watch([currentRunId, onlyActivatedDag], loadData)
     </div>
 
     <div v-if="actionNotice" class="notice-bar">{{ actionNotice }}</div>
+
+    <CustomAgentsPanel />
 
     <!-- Runtime Model / Proxy Bar -->
     <div v-if="currentRunObj" class="glass-card runtime-bar">

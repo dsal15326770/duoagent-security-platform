@@ -52,7 +52,7 @@ async function handleSubmit() {
   <div class="login-page">
     <div class="login-topbar">
       <div class="lt-brand">
-        <div class="brand-mark">残剑</div>
+        <img class="brand-mark" src="/canjian-logo.png" alt="残剑标志" />
         <div>
           <div class="lt-title">残剑多智能体安全检测平台</div>
           <div class="lt-sub mono">pentest-skill v{{ platformMeta.version }} · Windows & Linux 跨平台</div>
@@ -161,14 +161,7 @@ async function handleSubmit() {
 .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #0ea5e9, #4f46e5);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 12.5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  object-fit: contain;
 }
 .lt-title {
   font-size: 14.5px;

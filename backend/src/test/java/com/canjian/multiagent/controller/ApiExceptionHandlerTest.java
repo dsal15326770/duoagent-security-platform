@@ -6,6 +6,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.io.IOException;
@@ -22,6 +23,13 @@ class ApiExceptionHandlerTest {
     @Test
     void malformedRequestIsA400InsteadOf500() {
         var response = handler.handleFrameworkBadRequest(new HttpMessageNotReadableException("malformed"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(400, response.getBody().get("status"));
+    }
+
+    @Test
+    void malformedMultipartUploadIsA400InsteadOf500() {
+        var response = handler.handleFrameworkBadRequest(new MultipartException("malformed multipart body"));
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals(400, response.getBody().get("status"));
     }

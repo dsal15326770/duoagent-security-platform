@@ -11,5 +11,6 @@ public interface AgentTaskExecutionRepository extends JpaRepository<AgentTaskExe
     List<AgentTaskExecution> findByRunIdOrderByAgentIdAsc(Long runId);
     List<AgentTaskExecution> findByRunIdIn(Collection<Long> runIds);
     Optional<AgentTaskExecution> findByRunIdAndAgentId(Long runId, Integer agentId);
+    boolean existsByAgentId(Integer agentId);
     void deleteByRunId(Long runId);
 }

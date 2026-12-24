@@ -11,7 +11,7 @@
 - 浏览器前端；
 - Spring Boot 管理面；
 - H2 和 Shared Store；
-- 外部 pentest-skill；
+- 仓库内独立 pentest-skill（可外置覆盖）；
 - 外部模型 Worker/提供商；
 - MCP 工具服务；
 - 客户端 Agent 节点；

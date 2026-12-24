@@ -2,10 +2,12 @@ package com.canjian.multiagent.controller;
 
 import com.canjian.multiagent.dto.RequestDtos.*;
 import com.canjian.multiagent.model.AssessmentRun;
+import com.canjian.multiagent.model.AgentNode;
 import com.canjian.multiagent.repository.*;
 import com.canjian.multiagent.security.AuthContext;
 import com.canjian.multiagent.security.AuthService;
 import com.canjian.multiagent.service.OrchestratorService;
+import com.canjian.multiagent.service.AuthorizedShellService;
 import com.canjian.multiagent.service.RealtimeEventService;
 import com.canjian.multiagent.service.WorkspaceImportService;
 import jakarta.validation.Valid;
@@ -29,6 +31,10 @@ public class RunController {
     private final VerifierExecutionRepository verifierRepo;
     private final ModelContinuityCheckpointRepository continuityRepo;
     private final PayloadReplayRecordRepository payloadReplayRepo;
+    private final C2OperationRecordRepository c2OperationRepo;
+    private final AgentNodeTaskRepository agentNodeTaskRepo;
+    private final AgentNodeRepository agentNodeRepo;
+    private final AuthorizedShellService authorizedShellService;
     private final OrchestratorService orchestratorService;
     private final WorkspaceImportService workspaceImportService;
     private final RealtimeEventService realtimeEvents;
@@ -42,6 +48,10 @@ public class RunController {
             VerifierExecutionRepository verifierRepo,
             ModelContinuityCheckpointRepository continuityRepo,
             PayloadReplayRecordRepository payloadReplayRepo,
+            C2OperationRecordRepository c2OperationRepo,
+            AgentNodeTaskRepository agentNodeTaskRepo,
+            AgentNodeRepository agentNodeRepo,
+            AuthorizedShellService authorizedShellService,
             OrchestratorService orchestratorService,
             WorkspaceImportService workspaceImportService,
             RealtimeEventService realtimeEvents,
@@ -54,6 +64,10 @@ public class RunController {
         this.verifierRepo = verifierRepo;
         this.continuityRepo = continuityRepo;
         this.payloadReplayRepo = payloadReplayRepo;
+        this.c2OperationRepo = c2OperationRepo;
+        this.agentNodeTaskRepo = agentNodeTaskRepo;
+        this.agentNodeRepo = agentNodeRepo;
+        this.authorizedShellService = authorizedShellService;
         this.orchestratorService = orchestratorService;
         this.workspaceImportService = workspaceImportService;
         this.realtimeEvents = realtimeEvents;
@@ -238,12 +252,19 @@ public class RunController {
     @Transactional
     public Map<String, Object> deleteRun(@PathVariable Long id) {
         authService.requireRunAccess(id);
+        // Remove the run-bound shell capability before deleting its tasks and run row.
+        // This shares the deletion transaction; an unbind failure aborts the delete.
+        for (AgentNode node : agentNodeRepo.findByAuthorizedRunIdOrderByUpdatedAtDesc(id)) {
+            authorizedShellService.unbindNode(id, node.getNodeId());
+        }
         findingRepo.deleteByRunId(id);
         agentTaskRepo.deleteByRunId(id);
         ledgerRepo.deleteByRunId(id);
         verifierRepo.deleteByRunId(id);
         continuityRepo.deleteByRunId(id);
         payloadReplayRepo.deleteByRunId(id);
+        c2OperationRepo.deleteByRunId(id);
+        agentNodeTaskRepo.deleteByRunId(id);
         runRepo.deleteById(id);
         realtimeEvents.broadcast("run-updated", Map.of("runId", id, "action", "deleted"));
         return Map.of("deleted", true, "id", id);

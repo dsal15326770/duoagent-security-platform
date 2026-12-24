@@ -3,6 +3,14 @@ data/
 .tmp/
 .backups/
 test-evidence/
+pentest-skill/docs/sample-run/
+pentest-skill/skill-health.md
+pentest-skill/verifier-report.json
+pentest-skill/purge-report.json
+pentest-skill/intel-snapshot.json
+pentest-skill/intel_today.md
+pentest-skill/references/cve-pocs/CVE-2024-12345-example.md
+pentest-skill/tools_custom/fill_xlsx_legacy.py
 
 # Local dependency/build caches and generated outputs.
 .gradle/

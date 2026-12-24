@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.io.IOException;
@@ -93,6 +94,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
             ServletRequestBindingException.class,
             HttpMessageNotReadableException.class,
+            MultipartException.class,
             MethodArgumentTypeMismatchException.class,
             HandlerMethodValidationException.class
     })

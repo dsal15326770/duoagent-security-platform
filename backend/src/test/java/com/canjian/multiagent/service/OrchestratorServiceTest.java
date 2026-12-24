@@ -60,7 +60,7 @@ class OrchestratorServiceTest {
 
         OrchestratorService service = new OrchestratorService(
                 new PlatformProperties(), skills, geo, runs, tasks, ledger, findings,
-                events, config, bridge, gates, continuity, new ObjectMapper());
+                events, config, bridge, gates, continuity, mock(CustomAgentService.class), new ObjectMapper());
 
         var result = service.advanceNextWave(1L);
         assertEquals("RUNNING", running.getStatus());
@@ -407,7 +407,7 @@ class OrchestratorServiceTest {
         ModelContinuityService continuity = mock(ModelContinuityService.class);
         OrchestratorService service = new OrchestratorService(
                 new PlatformProperties(), skills, geo, runs, tasks, ledger, findings,
-                events, config, bridge, gates, continuity, new ObjectMapper());
+                events, config, bridge, gates, continuity, mock(CustomAgentService.class), new ObjectMapper());
         return new Fixture(service, runs, tasks, ledger, gates, continuity);
     }
 

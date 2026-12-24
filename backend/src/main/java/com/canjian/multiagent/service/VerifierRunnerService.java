@@ -87,6 +87,9 @@ public class VerifierRunnerService {
             }
             case "sample-legacy" -> {
                 workingDir = skillRoot.resolve("docs").resolve("sample-run");
+                if (!Files.isDirectory(workingDir)) {
+                    throw new IllegalArgumentException("sample-legacy 需要单独安装的可选 docs/sample-run 测试样例；公开发布包已按要求移除测试数据");
+                }
                 reportOut = workingDir.resolve("verifier-report.json");
                 command.add(verifierDir.resolve("run_all.py").toString());
                 command.add("--stage");
