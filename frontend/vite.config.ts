@@ -2,6 +2,11 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
+const backendPort = Number(process.env.CANJIAN_PORT || process.env.DUOAGENT_PORT || 18080)
+if (!Number.isInteger(backendPort) || backendPort < 1 || backendPort > 65535) {
+  throw new Error('CANJIAN_PORT must be a valid TCP port')
+}
+
 export default defineConfig({
   plugins: [vue()],
   resolve: {
@@ -15,7 +20,7 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:18080',
+        target: `http://127.0.0.1:${backendPort}`,
         changeOrigin: true
       }
     }

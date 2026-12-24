@@ -4,6 +4,8 @@ import { CheckCircle2, Layers, Play, Plus, ShieldCheck, Terminal, XCircle } from
 import { api } from '@/api/client'
 import { usePlatformStore } from '@/stores/platform'
 import type { GateManifestSummary, LedgerCell, LedgerStats, VerifierExecution } from '@/types'
+import LedgerGenerateModal from '@/components/LedgerGenerateModal.vue'
+import LedgerClosureModal from '@/components/LedgerClosureModal.vue'
 import {
   agentNameZh,
   cleanRunNameZh,
@@ -25,6 +27,8 @@ const statusFilter = ref('ALL')
 const runningStage = ref('')
 const activeLog = ref<VerifierExecution | null>(null)
 const notice = ref('')
+const showLedgerGenerate = ref(false)
+const closingCell = ref<{ cell: LedgerCell; result: 'CONFIRMED' | 'NO-RESULT' } | null>(null)
 
 const stages = computed(() => [
   {
@@ -145,28 +149,18 @@ async function loadAll() {
   }
 }
 
-async function generateMoreCells() {
-  if (!currentRunId.value) return
-  const created = await api.generateLedgerCells(currentRunId.value, {
-    endpoints: ['/api/auth/login', '/api/orders', '/api/profile', '/api/upload'],
-    vulnClasses: ['S01', 'S03', 'S07', 'S10', 'C01', 'A09'],
-    paramTypes: ['GET', 'POST-JSON']
-  })
-  notice.value = `已生成 ${created.length} 个新的待测任务账本格`
+async function onLedgerGenerated(count: number) {
+  showLedgerGenerate.value = false
+  notice.value = `已根据输入的真实范围生成 ${count} 个新的待测任务账本格（尚未执行检测）`
   await loadAll()
   await store.loadOverview()
 }
 
-async function closeCell(cell: LedgerCell, result: 'CONFIRMED' | 'NO-RESULT') {
-  if (!currentRunId.value) return
-  await api.updateLedgerCell(currentRunId.value, cell.cellId, {
-    status: 'CLOSED',
-    encodingsTested: 40,
-    result,
-    evidencePath: `evidence/${cell.cellId}-${cell.vulnClass.toLowerCase()}/request.txt`,
-    note: result === 'CONFIRMED' ? '已验证并绑定证据' : '完成 40 种编码全覆盖测试，无异常'
-  })
-  notice.value = `账本格 ${cell.cellId} 已闭合（结论：${ledgerResultZh(result)}）`
+async function onLedgerClosed() {
+  const selected = closingCell.value
+  closingCell.value = null
+  if (!selected) return
+  notice.value = `账本格 ${selected.cell.cellId} 已按所选真实证据闭合（结论：${ledgerResultZh(selected.result)}）`
   await loadAll()
   await store.loadOverview()
 }
@@ -355,7 +349,7 @@ watch([currentRunId, statusFilter], loadAll)
             <option value="SKIP-DESTRUCTIVE">红线跳过</option>
           </select>
         </div>
-        <button class="btn btn-sm btn-emerald" @click="generateMoreCells">
+        <button class="btn btn-sm btn-emerald" :disabled="!currentRunId" @click="showLedgerGenerate = true">
           <Plus :size="13" /> 生成账本任务格
         </button>
       </div>
@@ -402,8 +396,8 @@ watch([currentRunId, statusFilter], loadAll)
               <td class="mono" style="font-size:11.5px;color:var(--text-muted)">{{ c.evidencePath || '-' }}</td>
               <td style="white-space:nowrap">
                 <div v-if="c.status === 'OPEN'" style="display:flex;gap:5px">
-                  <button class="btn btn-sm btn-emerald" @click="closeCell(c, 'NO-RESULT')">无果闭合</button>
-                  <button class="btn btn-sm btn-danger" @click="closeCell(c, 'CONFIRMED')">确认命中</button>
+                  <button class="btn btn-sm btn-emerald" @click="closingCell = { cell: c, result: 'NO-RESULT' }">无果闭合</button>
+                  <button class="btn btn-sm btn-danger" @click="closingCell = { cell: c, result: 'CONFIRMED' }">确认命中</button>
                 </div>
                 <span v-else style="font-size:11.5px;color:var(--text-muted)">已闭环</span>
               </td>
@@ -412,6 +406,8 @@ watch([currentRunId, statusFilter], loadAll)
         </table>
       </div>
     </section>
+    <LedgerGenerateModal v-if="showLedgerGenerate && currentRunId" :run-id="currentRunId" @close="showLedgerGenerate = false" @generated="onLedgerGenerated" />
+    <LedgerClosureModal v-if="closingCell && currentRunId" :run-id="currentRunId" :cell="closingCell.cell" :result="closingCell.result" @close="closingCell = null" @closed="onLedgerClosed" />
   </div>
 </template>
 

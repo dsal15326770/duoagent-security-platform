@@ -147,7 +147,7 @@ public class DataInitializer implements CommandLineRunner {
             m1.setMaxTokens(8192);
             m1.setTimeoutSeconds(120);
             m1.setRoleBinding("ALL");
-            m1.setEnabled(true);
+            m1.setEnabled(false);
             m1.setDefaultConfig(true);
             m1.setNotes("适用于复杂多智能体总控推理与攻击链分析，填入 API Key 后即可点击连通性测试。");
 
@@ -160,7 +160,7 @@ public class DataInitializer implements CommandLineRunner {
             m2.setMaxTokens(8192);
             m2.setTimeoutSeconds(120);
             m2.setRoleBinding("DETECTION");
-            m2.setEnabled(true);
+            m2.setEnabled(false);
             m2.setNotes("国内直连低延迟，适合大规模并行安全检测智能体。");
 
             LlmModelConfig m3 = new LlmModelConfig();
@@ -172,7 +172,7 @@ public class DataInitializer implements CommandLineRunner {
             m3.setMaxTokens(16384);
             m3.setTimeoutSeconds(120);
             m3.setRoleBinding("COMMANDER");
-            m3.setEnabled(true);
+            m3.setEnabled(false);
             m3.setNotes("支持 OpenAI 官方或兼容中转网关，如使用中转站可直接修改接口地址。");
 
             LlmModelConfig m4 = new LlmModelConfig();
@@ -184,7 +184,7 @@ public class DataInitializer implements CommandLineRunner {
             m4.setMaxTokens(8192);
             m4.setTimeoutSeconds(180);
             m4.setRoleBinding("QA_REPORT");
-            m4.setEnabled(true);
+            m4.setEnabled(false);
             m4.setNotes("适合数据不出内网的离线环境，启动本机 Ollama 服务后免密钥直接测通。");
 
             modelConfigRepo.saveAll(List.of(m1, m2, m3, m4));
@@ -199,7 +199,7 @@ public class DataInitializer implements CommandLineRunner {
             p1.setPort(8080);
             p1.setExitRegion("本地回环抓包");
             p1.setBypassHosts("localhost,127.0.0.1");
-            p1.setEnabled(true);
+            p1.setEnabled(false);
             p1.setDefaultConfig(true);
             p1.setNotes("用于串联本地 Burp / MITM 审计代理记录授权测试流量与证据。");
 
@@ -210,7 +210,7 @@ public class DataInitializer implements CommandLineRunner {
             p2.setPort(10808);
             p2.setExitRegion("本地加密隧道");
             p2.setBypassHosts("localhost,127.0.0.1,10.0.0.0/8");
-            p2.setEnabled(true);
+            p2.setEnabled(false);
             p2.setNotes("适用于需要通过 SOCKS5 出口访问目标或外部大模型接口的场景。");
 
             proxyProfileRepo.saveAll(List.of(p1, p2));
@@ -224,17 +224,17 @@ public class DataInitializer implements CommandLineRunner {
                 buildMcp("web-recon-http-mcp", "Web 资产测绘与 HTTP 核查 MCP", "STREAMABLE_HTTP",
                         "http://127.0.0.1:8931/mcp", "[]", "[\"HTTP_PROXY\"]",
                         "[\"asset_discovery\",\"http_replay\",\"api_schema\",\"tls_probe\"]",
-                        "[2,3,4,5,7,8,9,10,11,12,40]", true,
+                        "[2,3,4,5,7,8,9,10,11,12,40]", false,
                         "为侦察测绘与 Web/API 专项智能体提供受控 HTTP 重放、TLS 与资产探测工具接口"),
                 buildMcp("browser-devtools-mcp", "无头浏览器与 DOM 动态分析 MCP", "STDIO",
                         "npx", "[\"-y\",\"@modelcontextprotocol/server-playwright\"]", "[\"BROWSER_HEADLESS\"]",
                         "[\"browser_automation\",\"dom_xss_verify\",\"oauth_flow\",\"screenshot\"]",
-                        "[2,6,8,33,65]", true,
+                        "[2,6,8,33,65]", false,
                         "支持客户端渲染页面抓取、前端 DOM 审计、OAuth 登录流与小程序/Web3 前端复核"),
                 buildMcp("code-sast-audit-mcp", "白盒源码检索与 SAST 审计 MCP", "STDIO",
                         "python3", "[\"-m\",\"sast_mcp_server\"]", "[\"WORKSPACE_ROOT\"]",
                         "[\"ast_search\",\"taint_trace\",\"patch_diff\",\"sbom_diff\"]",
-                        "[13,14,15,16,17,18,45,46,47]", true,
+                        "[13,14,15,16,17,18,45,46,47]", false,
                         "辅助零日白盒与供应链智能体完成 AST 检索、污点路径追踪与补丁差异比对"),
                 buildMcp("binary-re-mcp", "二进制逆向与移动脱壳分析 MCP", "STREAMABLE_HTTP",
                         "http://127.0.0.1:8942/mcp", "[]", "[\"GHIDRA_HOME\",\"JADX_HOME\"]",

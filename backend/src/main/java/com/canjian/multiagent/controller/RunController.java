@@ -193,10 +193,12 @@ public class RunController {
         Path root = Path.of(run.getWorkspacePath()).toAbsolutePath().normalize();
         if (!Files.isDirectory(root)) return List.of();
         List<Map<String, Object>> items = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(root, 3)) {
-            walk.filter(Files::isRegularFile).forEach(p -> {
+        try (Stream<Path> walk = Files.walk(root, 6)) {
+            Path realRoot = root.toRealPath();
+            walk.filter(Files::isRegularFile).limit(2000).forEach(p -> {
                 String rel = root.relativize(p).toString().replace("\\", "/");
                 try {
+                    if (!p.toRealPath().startsWith(realRoot)) return;
                     items.add(Map.of(
                             "path", rel,
                             "name", p.getFileName().toString(),

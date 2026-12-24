@@ -54,10 +54,12 @@ public class SkillRegistryService {
 
     @PostConstruct
     public synchronized void reload() {
+        // A failed reload must not keep a previously loaded registry visible as if it were current.
+        skillAvailable = false;
+        clearMetadata();
         Path root = Path.of(properties.getSkillRoot()).toAbsolutePath().normalize();
         if (!Files.isDirectory(root)) {
             log.warn("pentest-skill directory not found at {}", root);
-            skillAvailable = false;
             return;
         }
         try {
@@ -74,8 +76,31 @@ public class SkillRegistryService {
                     vulnClasses.size(), gateManifest.totalGates(), schemaCatalog.size(), verifierScripts.size());
         } catch (Exception e) {
             log.error("Failed to load pentest-skill metadata from {}", root, e);
-            skillAvailable = false;
+            clearMetadata();
         }
+    }
+
+    private void clearMetadata() {
+        schemaVersion = "";
+        orchestrationContractVersion = "";
+        peakParallel = 0;
+        paramTypesTotal = 0;
+        encodingsTotal = 0;
+        paramTypes = List.of();
+        phaseOrder = List.of();
+        teams = Map.of();
+        phases = List.of();
+        agents = List.of();
+        agentsById = Map.of();
+        allHandoffs = List.of();
+        toolchainProfiles = List.of();
+        gateManifest = new GateManifestSummary("", "", List.of(), "", 0, 0, 0, List.of());
+        schemaCatalog = List.of();
+        vulnClasses = List.of();
+        vulnClassById = Map.of();
+        intelSources = List.of();
+        fileTree = List.of();
+        verifierScripts = List.of();
     }
 
     private String readUtf8StripBom(Path path) throws IOException {

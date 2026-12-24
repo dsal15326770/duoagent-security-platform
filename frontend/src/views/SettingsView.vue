@@ -453,7 +453,7 @@ async function testSavedProxy(p: ProxyProfile) {
 async function setDefaultProxy(p: ProxyProfile) {
   try {
     await api.setDefaultProxy(p.id)
-    showBanner(`已将「${p.name}」设为默认推荐代理节点`)
+    showBanner(`已将「${p.name}」设为默认代理配置`)
     await store.loadSettings()
   } catch (e: any) {
     showBanner(e?.response?.data?.error || e.message, false)
@@ -677,19 +677,19 @@ onMounted(() => {
     <!-- Overview KPIs -->
     <div class="summary-grid" v-if="store.settingsSummary">
       <div class="glass-card stat-card">
-        <div class="stat-label"><Cpu :size="14" color="var(--accent-cyan)" /> 已接入大模型</div>
+        <div class="stat-label"><Cpu :size="14" color="var(--accent-cyan)" /> 大模型配置（含模板）</div>
         <div class="stat-value mono">{{ store.settingsSummary.totalModels }}</div>
-        <div class="stat-sub">已启用 {{ store.settingsSummary.enabledModels }} · 默认 {{ store.settingsSummary.defaultModelName }}</div>
+        <div class="stat-sub">已启用配置 {{ store.settingsSummary.enabledModels }} · 不代表连通；请查看逐项检测状态</div>
       </div>
       <div class="glass-card stat-card">
         <div class="stat-label"><Plug :size="14" color="var(--accent-emerald)" /> MCP 工具服务</div>
         <div class="stat-value mono">{{ store.settingsSummary.totalMcpServers ?? store.mcpServers.length }}</div>
-        <div class="stat-sub">已启用 {{ store.settingsSummary.enabledMcpServers ?? store.mcpServers.filter((x) => x.enabled).length }}（STDIO / SSE / HTTP）</div>
+        <div class="stat-sub">已启用配置 {{ store.settingsSummary.enabledMcpServers ?? store.mcpServers.filter((x) => x.enabled).length }} · 不代表服务已启动</div>
       </div>
       <div class="glass-card stat-card">
         <div class="stat-label"><Network :size="14" color="var(--accent-indigo)" /> 代理 IP 节点池</div>
         <div class="stat-value mono">{{ store.settingsSummary.totalProxies }}</div>
-        <div class="stat-sub">可用 {{ store.settingsSummary.enabledProxies }} · {{ store.settingsSummary.defaultProxyLabel }}</div>
+        <div class="stat-sub">已启用配置 {{ store.settingsSummary.enabledProxies }} · 不代表出口可用</div>
       </div>
       <div class="glass-card stat-card">
         <div class="stat-label"><ShieldCheck :size="14" color="var(--sev-medium)" /> 安全权限角色</div>
@@ -930,10 +930,10 @@ onMounted(() => {
           <div class="card-top">
             <div>
               <div class="badge-row">
-                <span v-if="p.defaultConfig" class="pill pill-cyan">★ 默认推荐代理</span>
+                <span v-if="p.defaultConfig" class="pill pill-cyan">★ 默认代理配置</span>
                 <span class="pill pill-purple mono">{{ p.protocol }}</span>
                 <span class="pill pill-slate">{{ p.exitRegion || '自定义出口' }}</span>
-                <span class="pill" :class="p.enabled ? 'pill-emerald' : 'pill-red'">{{ p.enabled ? '可用' : '已停用' }}</span>
+                <span class="pill" :class="p.enabled ? 'pill-emerald' : 'pill-red'">{{ p.enabled ? '已启用配置' : '已停用' }}</span>
               </div>
               <h3 class="item-title">{{ p.name }}</h3>
             </div>
@@ -977,7 +977,7 @@ onMounted(() => {
               {{ busyId === 'p-' + p.id ? '探活中...' : '检测代理连通性' }}
             </button>
             <button v-if="!p.defaultConfig" class="btn btn-sm btn-primary" @click="setDefaultProxy(p)">
-              <Star :size="13" /> 设为默认推荐
+              <Star :size="13" /> 设为默认配置
             </button>
             <button class="btn btn-sm" @click="openEditProxy(p)">
               <Edit3 :size="13" /> 编辑节点
@@ -1351,7 +1351,7 @@ onMounted(() => {
           <div class="field"><label>备注说明</label><input class="input" v-model="proxyForm.notes" /></div>
           <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
             <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer"><input type="checkbox" v-model="proxyForm.enabled" /> 启用</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer"><input type="checkbox" v-model="proxyForm.defaultConfig" /> 设为默认推荐</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer"><input type="checkbox" v-model="proxyForm.defaultConfig" /> 设为默认配置</label>
             <button class="btn btn-sm btn-emerald" style="margin-left:auto" :disabled="testingProxyDraft" @click="testDraftProxy">
               <Wifi :size="13" /> {{ testingProxyDraft ? '探测中...' : '检测连通性' }}
             </button>

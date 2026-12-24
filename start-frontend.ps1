@@ -1,10 +1,21 @@
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path -LiteralPath $PSScriptRoot).Path
+function Get-CompatibleEnvironmentValue {
+    param([string]$CanonicalName, [string]$LegacyName, [string]$DefaultValue)
+    foreach ($scope in @("Process", "User", "Machine")) {
+        $canonical = [Environment]::GetEnvironmentVariable($CanonicalName, $scope)
+        if (-not [string]::IsNullOrWhiteSpace($canonical)) { return $canonical }
+        $legacy = [Environment]::GetEnvironmentVariable($LegacyName, $scope)
+        if (-not [string]::IsNullOrWhiteSpace($legacy)) { return $legacy }
+    }
+    return $DefaultValue
+}
 if (-not $env:npm_config_cache) { $env:npm_config_cache = "$Root\.npm-cache" }
 if (-not $env:TEMP) { $env:TEMP = "$Root\.tmp" }
 if (-not $env:TMP) { $env:TMP = "$Root\.tmp" }
-$FrontendHost = if ($env:CANJIAN_FRONTEND_HOST) { $env:CANJIAN_FRONTEND_HOST.Trim() } elseif ($env:DUOAGENT_FRONTEND_HOST) { $env:DUOAGENT_FRONTEND_HOST.Trim() } else { "127.0.0.1" }
-$FrontendPort = if ($env:CANJIAN_FRONTEND_PORT) { [int]$env:CANJIAN_FRONTEND_PORT } elseif ($env:DUOAGENT_FRONTEND_PORT) { [int]$env:DUOAGENT_FRONTEND_PORT } else { 5173 }
+$FrontendHost = Get-CompatibleEnvironmentValue "CANJIAN_FRONTEND_HOST" "DUOAGENT_FRONTEND_HOST" "127.0.0.1"
+$FrontendPort = [int](Get-CompatibleEnvironmentValue "CANJIAN_FRONTEND_PORT" "DUOAGENT_FRONTEND_PORT" "5173")
+$env:CANJIAN_PORT = Get-CompatibleEnvironmentValue "CANJIAN_PORT" "DUOAGENT_PORT" "18080"
 
 New-Item -ItemType Directory -Force -Path $env:npm_config_cache,$env:TEMP | Out-Null
 

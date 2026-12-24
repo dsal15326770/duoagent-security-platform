@@ -72,10 +72,13 @@ public class ConfigManagementService {
     }
 
     public Optional<LlmModelConfig> findDefaultModelEntity() {
-        return modelRepo.findFirstByDefaultConfigTrue()
-                .or(() -> modelRepo.findAllByOrderByDefaultConfigDescUpdatedAtDesc().stream()
-                        .filter(LlmModelConfig::isEnabled)
-                        .findFirst());
+        // An omitted model ID must not silently bind a seeded, untested template.
+        Instant cutoff = Instant.now().minus(java.time.Duration.ofHours(24));
+        return modelRepo.findAllByOrderByDefaultConfigDescUpdatedAtDesc().stream()
+                .filter(LlmModelConfig::isEnabled)
+                .filter(m -> "SUCCESS".equals(m.getLastTestStatus()))
+                .filter(m -> m.getLastTestedAt() != null && m.getLastTestedAt().isAfter(cutoff))
+                .findFirst();
     }
 
     @Transactional
@@ -449,8 +452,9 @@ public class ConfigManagementService {
                 .orElse(proxies.isEmpty() ? null : proxies.get(0));
 
         long enabledModels = models.stream().filter(LlmModelConfig::isEnabled).count();
+        // A keyless local provider is not a configured API key or a connectivity result.
         long keyModels = models.stream()
-                .filter(m -> "OLLAMA".equalsIgnoreCase(m.getProvider()) || (m.getApiKey() != null && !m.getApiKey().isBlank()))
+                .filter(m -> m.getApiKey() != null && !m.getApiKey().isBlank())
                 .count();
         long enabledProxies = proxies.stream().filter(ProxyProfile::isEnabled).count();
 

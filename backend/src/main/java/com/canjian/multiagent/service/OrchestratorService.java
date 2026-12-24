@@ -109,10 +109,11 @@ public class OrchestratorService {
         run.setComplianceJurisdiction(req.complianceJurisdiction() != null && !req.complianceJurisdiction().isBlank()
                 ? req.complianceJurisdiction() : geo.defaultJurisdiction());
         run.setCiiTarget(req.ciiTarget());
+        // Never manufacture a document reference: missing authorization must stay visible to gates.
         run.setAuthorizationRef(req.authorizationRef() != null && !req.authorizationRef().isBlank()
-                ? req.authorizationRef() : "AUTH-" + code);
+                ? req.authorizationRef().trim() : null);
         run.setAuthorizedScope(req.authorizedScope() != null && !req.authorizedScope().isBlank()
-                ? req.authorizedScope() : req.targetUrl().trim());
+                ? req.authorizedScope().trim() : null);
         run.setCurrentPhase("P0_CONTROL");
         run.setEngagementMode(engagementMode);
         String execMode = requestedExecutionMode;
@@ -131,9 +132,16 @@ public class OrchestratorService {
 
         // Bind selected MCP tool servers
         if (req.mcpServerIds() != null && !req.mcpServerIds().isEmpty()) {
-            List<McpServerConfig> mcps = configService.findMcpEntities(req.mcpServerIds()).stream()
+            if (req.mcpServerIds().stream().anyMatch(Objects::isNull)) {
+                throw new IllegalArgumentException("MCP 配置 ID 不能为空");
+            }
+            List<Long> selectedMcpIds = req.mcpServerIds().stream().distinct().toList();
+            List<McpServerConfig> mcps = configService.findMcpEntities(selectedMcpIds).stream()
                     .filter(McpServerConfig::isEnabled)
                     .toList();
+            if (mcps.size() != selectedMcpIds.size()) {
+                throw new IllegalArgumentException("所选 MCP 配置不存在或未启用，任务不会静默跳过绑定");
+            }
             try {
                 run.setMcpServerIdsJson(objectMapper.writeValueAsString(mcps.stream().map(McpServerConfig::getId).toList()));
             } catch (Exception ignored) {
@@ -1048,6 +1056,13 @@ public class OrchestratorService {
             throw new IllegalArgumentException("targetUrl 必须是包含主机名的 http/https URL");
         }
 
+        if (req.authorizedScope() != null && !req.authorizedScope().isBlank()) {
+            validateHostLevelScope(req.authorizedScope());
+            if (!scopeContainsHost(req.authorizedScope(), target.getHost())) {
+                throw new IllegalArgumentException("主目标 " + target.getHost() + " 不在 authorizedScope 中");
+            }
+        }
+
         if (!"AUTHORIZED_RED_TEAM".equals(engagementMode)) return;
         if (!Boolean.TRUE.equals(req.authorizationConfirmed())) {
             throw new IllegalArgumentException("授权红队模式必须勾选书面授权与范围确认");
@@ -1057,9 +1072,6 @@ public class OrchestratorService {
         }
         if (req.authorizedScope() == null || req.authorizedScope().isBlank()) {
             throw new IllegalArgumentException("授权红队模式必须填写 authorizedScope");
-        }
-        if (!scopeContainsHost(req.authorizedScope(), target.getHost())) {
-            throw new IllegalArgumentException("主目标 " + target.getHost() + " 不在 authorizedScope 中");
         }
         if (!"OBJECTIVE_DRIVEN".equals(executionMode)) {
             throw new IllegalArgumentException("授权红队模式必须使用 OBJECTIVE_DRIVEN，并明确最终目标和验收标准");
@@ -1078,13 +1090,50 @@ public class OrchestratorService {
     }
 
     private boolean scopeContainsHost(String scope, String host) {
-        String expected = host.toLowerCase(Locale.ROOT);
+        String expected = host.toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
         for (String item : scope.split("[\\r\\n,]+")) {
             String value = item.trim().toLowerCase(Locale.ROOT);
-            if (value.equals(expected) || value.contains("://" + expected)
-                    || (value.startsWith("*.") && expected.endsWith(value.substring(1)))) return true;
+            if (value.startsWith("*.")) {
+                String suffix = value.substring(2);
+                if (!suffix.isBlank() && expected.endsWith("." + suffix)) return true;
+                continue;
+            }
+            try {
+                URI selector = URI.create(value.contains("://") ? value : "https://" + value);
+                String selectorHost = selector.getHost();
+                if (selectorHost != null && selectorHost.toLowerCase(Locale.ROOT).replaceFirst("\\.$", "").equals(expected)) {
+                    return true;
+                }
+            } catch (IllegalArgumentException ignored) { }
         }
         return false;
+    }
+
+    private void validateHostLevelScope(String scope) {
+        for (String item : scope.split("[\\r\\n,]+")) {
+            String value = item.trim();
+            if (value.isBlank()) continue;
+            if (value.startsWith("*.")) {
+                if (!value.matches("\\*\\.[A-Za-z0-9.-]+") || value.length() <= 2) {
+                    throw new IllegalArgumentException("通配符授权范围只能填写主机名，例如 *.domain");
+                }
+                continue;
+            }
+            try {
+                URI selector = URI.create(value.contains("://") ? value : "https://" + value);
+                if (!Set.of("http", "https").contains(String.valueOf(selector.getScheme()).toLowerCase(Locale.ROOT))
+                        || selector.getHost() == null || selector.getHost().isBlank()) {
+                    throw new IllegalArgumentException("authorizedScope 中含无效主机选择器：" + value);
+                }
+                if ((selector.getRawPath() != null && !selector.getRawPath().isBlank() && !"/".equals(selector.getRawPath()))
+                        || selector.getRawQuery() != null || selector.getRawFragment() != null) {
+                    throw new IllegalArgumentException("当前控制面仅支持主机级授权范围，不能把路径级范围自动扩大为整个主机：" + value);
+                }
+            } catch (IllegalArgumentException e) {
+                if (e.getMessage() != null && e.getMessage().startsWith("当前控制面")) throw e;
+                throw new IllegalArgumentException("authorizedScope 中含无效主机选择器：" + value, e);
+            }
+        }
     }
 
     private record ObjectiveStage(String name, String rationale, List<Integer> agentIds) {}
@@ -1877,15 +1926,10 @@ public class OrchestratorService {
     @Transactional
     public List<LedgerCell> generateLedgerCells(Long runId, GenerateLedgerRequest req) {
         runRepo.findById(runId).orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
-        List<String> endpoints = (req.endpoints() == null || req.endpoints().isEmpty())
-                ? List.of("/api/auth/login", "/api/users/:id", "/api/products", "/api/orders", "/api/upload")
-                : req.endpoints();
-        List<String> classes = (req.vulnClasses() == null || req.vulnClasses().isEmpty())
-                ? List.of("S01", "S02", "S03", "S07", "S10", "C01", "A01", "A09")
-                : req.vulnClasses();
-        List<String> params = (req.paramTypes() == null || req.paramTypes().isEmpty())
-                ? List.of("GET", "POST-JSON", "HEADER")
-                : req.paramTypes();
+        if (req == null) throw new IllegalArgumentException("必须提供真实的账本维度");
+        List<String> endpoints = requireLedgerDimension(req.endpoints(), "endpoints");
+        List<String> classes = requireLedgerDimension(req.vulnClasses(), "vulnClasses");
+        List<String> params = requireLedgerDimension(req.paramTypes(), "paramTypes");
         String scope = (req.scope() == null || req.scope().isBlank()) ? "external" : req.scope();
 
         long existing = ledgerRepo.countByRunId(runId);
@@ -1913,6 +1957,14 @@ public class OrchestratorService {
         List<LedgerCell> saved = ledgerRepo.saveAll(created);
         realtimeEvents.broadcast("ledger-updated", Map.of("runId", runId, "generated", saved.size()));
         return saved;
+    }
+
+    private List<String> requireLedgerDimension(List<String> raw, String name) {
+        if (raw == null) throw new IllegalArgumentException(name + " 不能为空，平台不会自动填入示例数据");
+        List<String> values = raw.stream().filter(Objects::nonNull).map(String::trim)
+                .filter(s -> !s.isBlank()).distinct().toList();
+        if (values.isEmpty()) throw new IllegalArgumentException(name + " 不能为空，平台不会自动填入示例数据");
+        return values;
     }
 
     @Transactional
@@ -1956,9 +2008,13 @@ public class OrchestratorService {
             boolean saveCustomProxy,
             String customProxyName
     ) {
+        // Null means deliberately unbound (for manual work), never an implicit template selection.
         Optional<LlmModelConfig> modelOpt = modelConfigId != null
                 ? configService.findModelEntity(modelConfigId)
-                : configService.findDefaultModelEntity();
+                : Optional.empty();
+        if (modelConfigId != null && (modelOpt.isEmpty() || !modelOpt.get().isEnabled())) {
+            throw new IllegalArgumentException("所选主模型配置不存在或未启用");
+        }
         if (modelOpt.isPresent()) {
             LlmModelConfig m = modelOpt.get();
             run.setModelConfigId(m.getId());
@@ -1989,27 +2045,36 @@ public class OrchestratorService {
         }
 
         String mode = rawProxyMode == null || rawProxyMode.isBlank() ? "DIRECT" : rawProxyMode.trim().toUpperCase();
-        if ("PROFILE".equals(mode) && proxyProfileId != null) {
-            Optional<ProxyProfile> pOpt = configService.findProxyEntity(proxyProfileId);
-            if (pOpt.isPresent()) {
-                ProxyProfile p = pOpt.get();
-                run.setProxyEnabled(true);
-                run.setProxyMode("PROFILE");
-                run.setProxyProfileId(p.getId());
-                run.setProxyProtocol(p.getProtocol());
-                run.setProxyHost(p.getHost());
-                run.setProxyPort(p.getPort());
-                run.setProxyUsername(p.getUsername());
-                run.setProxyPassword(p.getPassword());
-                run.setProxyBypassHosts(p.getBypassHosts());
-                run.setProxySummary(p.getProtocol() + "://" + p.getHost() + ":" + p.getPort() + " (" + p.getName() + ")");
-                return;
+        if (!Set.of("DIRECT", "PROFILE", "CUSTOM").contains(mode)) {
+            throw new IllegalArgumentException("不支持的代理模式：" + rawProxyMode);
+        }
+        if ("PROFILE".equals(mode)) {
+            ProxyProfile p = proxyProfileId == null ? null : configService.findProxyEntity(proxyProfileId).orElse(null);
+            if (p == null || !p.isEnabled()) {
+                throw new IllegalArgumentException("所选代理配置不存在或未启用，不能静默改用直连");
             }
+            run.setProxyEnabled(true);
+            run.setProxyMode("PROFILE");
+            run.setProxyProfileId(p.getId());
+            run.setProxyProtocol(p.getProtocol());
+            run.setProxyHost(p.getHost());
+            run.setProxyPort(p.getPort());
+            run.setProxyUsername(p.getUsername());
+            run.setProxyPassword(p.getPassword());
+            run.setProxyBypassHosts(p.getBypassHosts());
+            run.setProxySummary(p.getProtocol() + "://" + p.getHost() + ":" + p.getPort() + " (" + p.getName() + ")");
+            return;
         }
 
-        if ("CUSTOM".equals(mode) && customHost != null && !customHost.isBlank()) {
+        if ("CUSTOM".equals(mode)) {
+            if (customHost == null || customHost.isBlank() || customPort == null || customPort < 1 || customPort > 65535) {
+                throw new IllegalArgumentException("自定义代理必须提供有效主机和 1–65535 端口");
+            }
             String proto = (customProtocol == null || customProtocol.isBlank()) ? "HTTP" : customProtocol.trim().toUpperCase();
-            int port = customPort != null ? customPort : 8080;
+            if (!Set.of("HTTP", "HTTPS", "SOCKS5", "SOCKS4").contains(proto)) {
+                throw new IllegalArgumentException("不支持的自定义代理协议：" + customProtocol);
+            }
+            int port = customPort;
             String host = customHost.trim();
             Long savedProfileId = null;
             if (saveCustomProxy) {

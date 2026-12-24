@@ -183,7 +183,7 @@ async function submit() {
         <div class="grid-2">
           <div class="field">
             <label>受影响完整网址 *</label>
-            <input class="input mono" v-model="form.targetUrl" placeholder="https://example.local/api/orders" />
+            <input class="input mono" v-model="form.targetUrl" placeholder="请输入实际授权目标网址及端点" />
           </div>
           <div class="field">
             <label>目标所属地区（自动映射态势地图）</label>

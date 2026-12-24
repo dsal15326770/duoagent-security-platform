@@ -27,19 +27,28 @@ const selectionTab = ref<'agents' | 'modules'>('agents')
 const agentSearch = ref('')
 const agentTeamFilter = ref('ALL')
 
-const todayTag = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-
 const enabledModels = computed(() => store.models.filter((m) => m.enabled))
 const enabledProxies = computed(() => store.proxies.filter((p) => p.enabled))
 const enabledMcpServers = computed(() => store.mcpServers.filter((m) => m.enabled))
 
+const RECENT_TEST_MS = 24 * 60 * 60 * 1000
+function recentlyTested(status: string | null | undefined, expected: string, testedAt: string | null | undefined): boolean {
+  const testedMs = Date.parse(testedAt || '')
+  const ageMs = Date.now() - testedMs
+  return status === expected && Number.isFinite(testedMs) && ageMs >= -5 * 60 * 1000 && ageMs <= RECENT_TEST_MS
+}
+
 const defaultModelId = computed(() => {
-  const def = enabledModels.value.find((m) => m.defaultConfig) || enabledModels.value[0]
+  const ready = enabledModels.value.filter((m) =>
+    recentlyTested(m.lastTestStatus, 'SUCCESS', m.lastTestedAt) && (m.provider === 'OLLAMA' || m.hasApiKey)
+  )
+  const def = ready.find((m) => m.defaultConfig) || ready[0]
   return def ? def.id : null
 })
 
 const defaultProxyId = computed(() => {
-  const def = enabledProxies.value.find((p) => p.defaultConfig) || enabledProxies.value[0]
+  const ready = enabledProxies.value.filter((p) => recentlyTested(p.lastCheckStatus, 'REACHABLE', p.lastCheckedAt))
+  const def = ready.find((p) => p.defaultConfig) || ready[0]
   return def ? def.id : null
 })
 
@@ -234,14 +243,14 @@ const modulePresets = [
 ]
 
 const form = ref({
-  name: `授权安全评估任务-${todayTag}`,
-  targetUrl: 'https://test-app.example.local',
-  targetIp: '10.16.8.20',
+  name: '',
+  targetUrl: '',
+  targetIp: '',
   regionKey: 'CN-SH',
   complianceJurisdiction: 'CN',
   ciiTarget: false,
-  authorizationRef: `AUTH-${todayTag}-01`,
-  authorizedScope: 'https://test-app.example.local\nhttps://api.test-app.example.local',
+  authorizationRef: '',
+  authorizedScope: '',
   authorizationConfirmed: false,
   selectedAgentIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 40] as number[],
   authorizeSpecialAgents: false,
@@ -254,7 +263,11 @@ const form = ref({
   launchMode: 'manual' as 'manual' | 'objective-driven' | 'dispatch-selected' | 'auto-first-wave',
   objectiveTitle: '',
   objectiveCriteria: '',
-  autoGenerateLedger: true,
+  autoGenerateLedger: false,
+  ledgerEndpoints: '',
+  ledgerVulnClasses: '',
+  ledgerParamTypes: '',
+  ledgerScope: '',
   // v2026.12.4 scope.json 评估模式与流量预算
   engagementMode: 'GRAY_BOX',
   maxParallel: 6,
@@ -265,8 +278,8 @@ const form = ref({
   proxyMode: 'DIRECT' as 'DIRECT' | 'PROFILE' | 'CUSTOM',
   proxyProfileId: null as number | null,
   proxyProtocol: 'HTTP',
-  proxyHost: '127.0.0.1',
-  proxyPort: 8080,
+  proxyHost: '',
+  proxyPort: null as number | null,
   proxyUsername: '',
   proxyPassword: '',
   proxyBypassHosts: 'localhost,127.0.0.1',
@@ -277,7 +290,19 @@ const form = ref({
 })
 
 const selectedModelObj = computed(() => store.models.find((m) => m.id === form.value.modelConfigId))
+const selectedFallbackModelObj = computed(() => store.models.find((m) => m.id === form.value.fallbackModelId))
 const selectedProxyObj = computed(() => store.proxies.find((p) => p.id === form.value.proxyProfileId))
+const selectedModelRecentlyReady = computed(() => !!selectedModelObj.value &&
+  recentlyTested(selectedModelObj.value.lastTestStatus, 'SUCCESS', selectedModelObj.value.lastTestedAt) &&
+  (selectedModelObj.value.provider === 'OLLAMA' || selectedModelObj.value.hasApiKey))
+const selectedProxyRecentlyReady = computed(() => !!selectedProxyObj.value &&
+  recentlyTested(selectedProxyObj.value.lastCheckStatus, 'REACHABLE', selectedProxyObj.value.lastCheckedAt))
+const selectedFallbackRecentlyReady = computed(() => !!selectedFallbackModelObj.value &&
+  recentlyTested(selectedFallbackModelObj.value.lastTestStatus, 'SUCCESS', selectedFallbackModelObj.value.lastTestedAt) &&
+  (selectedFallbackModelObj.value.provider === 'OLLAMA' || selectedFallbackModelObj.value.hasApiKey))
+const unverifiedSelectedMcpNames = computed(() => enabledMcpServers.value
+  .filter((m) => form.value.mcpServerIds.includes(m.id) && !recentlyTested(m.lastTestStatus, 'SUCCESS', m.lastTestedAt))
+  .map((m) => m.name))
 const isAuthorizedRedTeam = computed(() => form.value.engagementMode === 'AUTHORIZED_RED_TEAM')
 
 function onEngagementModeChange() {
@@ -416,9 +441,6 @@ onMounted(async () => {
   await Promise.all(tasks)
   if (!form.value.modelConfigId) form.value.modelConfigId = defaultModelId.value
   if (!form.value.proxyProfileId) form.value.proxyProfileId = defaultProxyId.value
-  if (form.value.mcpServerIds.length === 0) {
-    form.value.mcpServerIds = enabledMcpServers.value.map((m) => m.id)
-  }
 })
 
 function toggleMcpServer(id: number) {
@@ -426,6 +448,10 @@ function toggleMcpServer(id: number) {
   if (s.has(id)) s.delete(id)
   else s.add(id)
   form.value.mcpServerIds = Array.from(s)
+}
+
+function ledgerLines(value: string): string[] {
+  return [...new Set(value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
 }
 
 function onRegionChange() {
@@ -471,6 +497,23 @@ async function testChosenProxy() {
 async function launchTask() {
   if (!form.value.name.trim() || !form.value.targetUrl.trim()) {
     errorMsg.value = '请填写任务名称和已授权的目标网址'
+    return
+  }
+  if (!form.value.authorizedScope.trim()) {
+    errorMsg.value = '请填写真实的授权测试范围清单，平台不会使用示例目标代替授权范围'
+    return
+  }
+  if (!form.value.modelConfigId && form.value.launchMode !== 'manual') {
+    errorMsg.value = '自动调度需要明确选择主执行模型；未在最近 24 小时内测试成功的模型不会自动选中。纯手动任务可不绑定模型'
+    return
+  }
+  if (form.value.autoGenerateLedger && (
+    !ledgerLines(form.value.ledgerEndpoints).length ||
+    !ledgerLines(form.value.ledgerVulnClasses).length ||
+    !ledgerLines(form.value.ledgerParamTypes).length ||
+    !form.value.ledgerScope.trim()
+  )) {
+    errorMsg.value = '预生成任务账本前，请逐项填写真实端点、漏洞分类、请求方式和测试边界；留空不会使用示例数据'
     return
   }
   if (form.value.launchMode === 'objective-driven' && !form.value.objectiveTitle.trim()) {
@@ -564,9 +607,10 @@ async function launchTask() {
 
     if (form.value.autoGenerateLedger) {
       await api.generateLedgerCells(run.id, {
-        endpoints: ['/api/auth/login', '/api/users/:id', '/api/orders', '/api/search', '/api/upload'],
-        vulnClasses: ['S01', 'S02', 'S03', 'S07', 'S10', 'C01', 'A09'],
-        paramTypes: ['GET', 'POST-JSON']
+        endpoints: ledgerLines(form.value.ledgerEndpoints),
+        vulnClasses: ledgerLines(form.value.ledgerVulnClasses),
+        paramTypes: ledgerLines(form.value.ledgerParamTypes),
+        scope: form.value.ledgerScope.trim()
       })
     }
 
@@ -614,13 +658,17 @@ async function launchTask() {
           <ShieldCheck :size="15" color="#34d399" />
           <span>创建后将在 <span class="mono">data/workspaces/</span> 生成共享工作区与 <span class="mono">runtime-config.json</span>，初始化 65 智能体依赖图并进入调度编排台。</span>
         </div>
+        <div class="info-banner dependency-warning">
+          <Plug :size="15" />
+          <span>模型、代理、MCP 在此仅是配置，启用不代表可用。仅最近 24 小时连通测试成功的模型/代理可能自动选中；请确认模型 Worker 与客户端节点就绪。MCP 均需主动绑定。</span>
+        </div>
 
         <div v-if="errorMsg" class="err-box">{{ errorMsg }}</div>
 
         <div class="grid-2">
           <div class="field">
             <label>测试任务名称 *</label>
-            <input class="input" v-model="form.name" placeholder="例如：华东交易网关安全评估" />
+            <input class="input" v-model="form.name" placeholder="请输入本次授权任务名称" />
           </div>
           <div class="field">
             <label>授权凭据/合同编号</label>
@@ -631,11 +679,11 @@ async function launchTask() {
         <div class="grid-2">
           <div class="field">
             <label>授权目标网址 *</label>
-            <input class="input mono" v-model="form.targetUrl" placeholder="https://target.example.local" />
+            <input class="input mono" v-model="form.targetUrl" placeholder="请输入本次已授权的目标网址" />
           </div>
           <div class="field">
             <label>目标服务器地址（IP）</label>
-            <input class="input mono" v-model="form.targetIp" placeholder="10.16.8.20" />
+            <input class="input mono" v-model="form.targetIp" placeholder="可选：请输入真实目标 IP" />
           </div>
         </div>
 
@@ -724,9 +772,9 @@ async function launchTask() {
             <div class="field">
               <label>主执行大模型（驱动 65 智能体协作推理）</label>
               <select class="select" v-model="form.modelConfigId">
-                <option :value="null">-- 使用平台当前默认模型 --</option>
+                <option :value="null">-- 不绑定模型（仅适用于纯手动任务） --</option>
                 <option v-for="m in enabledModels" :key="m.id" :value="m.id">
-                  {{ m.defaultConfig ? '★ ' : '' }}{{ m.name }} ｜ {{ modelProviderZh(m.provider) }} ｜ {{ m.modelId }}（{{ m.provider === 'OLLAMA' ? '免密钥' : m.hasApiKey ? '密钥已配' : '未填密钥' }}）
+                  {{ m.defaultConfig ? '★ ' : '' }}{{ m.name }} ｜ {{ modelProviderZh(m.provider) }} ｜ {{ m.modelId }}（{{ connectivityStatusZh(m.lastTestStatus) }} · {{ m.provider === 'OLLAMA' ? '免密钥' : m.hasApiKey ? '密钥已配' : '未填密钥' }}）
                 </option>
               </select>
             </div>
@@ -735,7 +783,7 @@ async function launchTask() {
               <select class="select" v-model="form.fallbackModelId">
                 <option :value="null">-- 不配置备选模型 --</option>
                 <option v-for="m in enabledModels" :key="m.id" :value="m.id">
-                  {{ m.name }} ｜ {{ m.modelId }}
+                  {{ m.name }} ｜ {{ m.modelId }} ｜ {{ connectivityStatusZh(m.lastTestStatus) }}
                 </option>
               </select>
             </div>
@@ -747,6 +795,15 @@ async function launchTask() {
             <span v-if="selectedModelObj.provider !== 'OLLAMA' && !selectedModelObj.hasApiKey" style="color:#fbbf24">
               · 提示：尚未填写 API 密钥，可点右上角「管理接入模型」填入
             </span>
+          </div>
+          <div v-if="selectedModelObj && !selectedModelRecentlyReady" class="readiness-warning">
+            当前主模型最近 24 小时内没有成功连通记录，或密钥未配置。您是手动选择该配置；任务可创建，但实际推理可能无法启动。请先到设置页测试并确认 Worker 就绪。
+          </div>
+          <div v-if="!form.modelConfigId && form.launchMode === 'manual'" class="readiness-warning">
+            当前仅创建人工管理的任务与工作区，不绑定模型，也不会自动执行模型推理。
+          </div>
+          <div v-if="selectedFallbackModelObj && !selectedFallbackRecentlyReady" class="readiness-warning">
+            当前备选模型最近 24 小时内没有成功连通记录，或密钥未配置；主模型故障时可能无法降级切换。
           </div>
 
           <div class="field" style="margin-top:4px">
@@ -796,6 +853,9 @@ async function launchTask() {
               <span>·</span>
               <span>免代理：<span class="mono">{{ selectedProxyObj.bypassHosts || '无' }}</span></span>
               <span v-if="selectedProxyObj.username">· 账号：<span class="mono">{{ selectedProxyObj.username }}</span></span>
+            </div>
+            <div v-if="selectedProxyObj && !selectedProxyRecentlyReady" class="readiness-warning">
+              当前代理最近 24 小时内没有可达记录。您可继续手动使用，但应先测试出口连通性。
             </div>
           </div>
 
@@ -872,19 +932,22 @@ async function launchTask() {
                 <input type="checkbox" :checked="form.mcpServerIds.includes(m.id)" />
                 <div class="mc-info">
                   <div class="mc-name">{{ m.name }}</div>
-                  <div class="mc-sub mono">{{ m.transportType }} · {{ m.code }}</div>
+                  <div class="mc-sub mono">{{ m.transportType }} · {{ m.code }} · {{ connectivityStatusZh(m.lastTestStatus) }}</div>
                 </div>
               </label>
             </div>
             <div v-else class="hint-line">
               尚未启用 MCP 工具服务，可点击右上角「管理 MCP 工具」配置（支持 STDIO / SSE / Streamable HTTP）。
             </div>
+            <div v-if="unverifiedSelectedMcpNames.length" class="readiness-warning">
+              已主动绑定最近 24 小时内未测试成功的 MCP：{{ unverifiedSelectedMcpNames.join('、') }}。相关工具调用可能失败，请先测试服务并确认实际依赖已启动。
+            </div>
           </div>
         </div>
 
         <div class="field">
-          <label>授权测试范围清单（每行一个允许测试的网址或域名）</label>
-          <textarea class="textarea mono" rows="2" v-model="form.authorizedScope"></textarea>
+          <label>授权测试范围清单 *（每行一个主机名或主机级网址；路径级范围暂不支持）</label>
+          <textarea class="textarea mono" rows="2" v-model="form.authorizedScope" placeholder="请输入书面授权中的真实主机范围，不会自动填入示例"></textarea>
         </div>
 
         <!-- ==================== 65 智能体全量选择区（#1 ~ #65 无遗漏） ==================== -->
@@ -1083,9 +1146,29 @@ async function launchTask() {
           <div class="field" style="justify-content:flex-end">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:8px 0">
               <input type="checkbox" v-model="form.autoGenerateLedger" />
-              自动预生成初始任务账本（35 类基线抽样格）
+              按本次真实范围预生成任务账本（可选，需填写以下维度）
             </label>
           </div>
+        </div>
+
+        <div v-if="form.autoGenerateLedger" class="ledger-config grid-2">
+          <div class="field">
+            <label>本次授权的端点 *（每行一个，原样写入账本）</label>
+            <textarea class="textarea mono" rows="3" v-model="form.ledgerEndpoints"></textarea>
+          </div>
+          <div class="field">
+            <label>本次要核查的漏洞分类 *（每行一个分类 ID）</label>
+            <textarea class="textarea mono" rows="3" v-model="form.ledgerVulnClasses"></textarea>
+          </div>
+          <div class="field">
+            <label>本次使用的请求方式/参数类型 *（每行一个）</label>
+            <textarea class="textarea mono" rows="2" v-model="form.ledgerParamTypes"></textarea>
+          </div>
+          <div class="field">
+            <label>本次测试边界 *</label>
+            <input class="input mono" v-model="form.ledgerScope" placeholder="填写本次真实边界名称" />
+          </div>
+          <div class="field ledger-note">不填任一项将阻止创建任务；端点与分类请从本次授权范围及技能包中核对。生成的仅是待测计划。</div>
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:6px">
@@ -1103,6 +1186,11 @@ async function launchTask() {
 <style scoped>
 .launch-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 13px; }
 .info-banner { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 9px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); font-size: 12px; color: var(--accent-emerald); }
+.dependency-warning { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.4); color: var(--sev-medium); }
+.dependency-warning svg { flex: none; }
+.readiness-warning { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(245, 158, 11, .4); background: rgba(245, 158, 11, .12); color: var(--sev-medium); font-size: 12px; line-height: 1.5; }
+.ledger-config { padding: 12px; border-radius: 9px; border: 1px solid var(--border-accent); }
+.ledger-note { justify-content: center; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
 .err-box { padding: 8px 12px; border-radius: 8px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: var(--sev-critical); font-size: 12.5px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }

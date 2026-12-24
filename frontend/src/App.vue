@@ -175,12 +175,12 @@ function openProxySettings() {
       <div class="sidebar-footer" v-if="!store.sidebarCollapsed">
         <router-link to="/settings" class="footer-card" v-if="store.settingsSummary">
           <div class="fc-row">
-            <span>默认模型</span>
+            <span>默认模型配置</span>
             <strong class="truncate">{{ store.settingsSummary.defaultModelName }}</strong>
           </div>
           <div class="fc-row" style="margin-top:4px">
-            <span>代理 / MCP 工具</span>
-            <span class="mono" style="color:var(--accent-emerald)">{{ store.settingsSummary.enabledProxies }} 代理 · {{ store.settingsSummary.enabledMcpServers ?? store.mcpServers.filter((x) => x.enabled).length }} MCP</span>
+            <span>代理 / MCP 配置</span>
+            <span class="mono" style="color:var(--text-secondary)">{{ store.settingsSummary.enabledProxies }} 已启用代理 · {{ store.settingsSummary.enabledMcpServers ?? store.mcpServers.filter((x) => x.enabled).length }} 已启用 MCP</span>
           </div>
         </router-link>
 
@@ -223,7 +223,7 @@ function openProxySettings() {
             class="egress-pill"
             v-if="store.settingsSummary"
             @click="openProxySettings"
-            :title="'默认推荐出口：' + store.settingsSummary.defaultProxyLabel + '（点击管理代理池）'"
+            :title="'默认代理配置：' + store.settingsSummary.defaultProxyLabel + '（不代表已连通；点击查看检测状态）'"
           >
             <Globe2 :size="13" color="#38bdf8" />
             <span class="mono truncate" style="max-width:128px">{{ store.settingsSummary.defaultProxyLabel }}</span>

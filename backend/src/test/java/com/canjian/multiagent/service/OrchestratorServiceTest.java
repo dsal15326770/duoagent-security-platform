@@ -366,6 +366,33 @@ class OrchestratorServiceTest {
         verify(f.tasks, never()).save(any());
     }
 
+    @Test
+    void emptyLedgerDimensionsDoNotGenerateExampleCells() {
+        Fixture f = fixture();
+        when(f.runs.findById(1L)).thenReturn(Optional.of(new AssessmentRun()));
+
+        var error = assertThrows(IllegalArgumentException.class, () -> f.service.generateLedgerCells(1L,
+                new com.canjian.multiagent.dto.RequestDtos.GenerateLedgerRequest(List.of(), List.of(), List.of(), null)));
+
+        assertTrue(error.getMessage().contains("endpoints"));
+        verify(f.ledger, never()).saveAll(any());
+    }
+
+    @Test
+    void scopeValidationRejectsHostSuffixAndPathExpansion() {
+        Fixture f = fixture();
+        var suffixScope = new com.canjian.multiagent.dto.RequestDtos.CreateRunRequest(
+                "Scope check", "https://target.example.local", null, null, null, null, null, null,
+                null, null, null, false, "AUTH-REAL", "https://target.example.local.evil", List.of(), null);
+        var pathScope = new com.canjian.multiagent.dto.RequestDtos.CreateRunRequest(
+                "Scope check", "https://target.example.local", null, null, null, null, null, null,
+                null, null, null, false, "AUTH-REAL", "https://target.example.local/api", List.of(), null);
+
+        assertThrows(IllegalArgumentException.class, () -> f.service.createRun(suffixScope));
+        assertThrows(IllegalArgumentException.class, () -> f.service.createRun(pathScope));
+        verify(f.runs, never()).save(any());
+    }
+
     private Fixture fixture() {
         SkillRegistryService skills = mock(SkillRegistryService.class);
         GeoLocationService geo = mock(GeoLocationService.class);
@@ -381,7 +408,7 @@ class OrchestratorServiceTest {
         OrchestratorService service = new OrchestratorService(
                 new PlatformProperties(), skills, geo, runs, tasks, ledger, findings,
                 events, config, bridge, gates, continuity, new ObjectMapper());
-        return new Fixture(service, runs, tasks, gates, continuity);
+        return new Fixture(service, runs, tasks, ledger, gates, continuity);
     }
 
     private void useRealCompletionEvidenceChecks(Fixture fixture) {
@@ -443,6 +470,7 @@ class OrchestratorServiceTest {
             OrchestratorService service,
             AssessmentRunRepository runs,
             AgentTaskExecutionRepository tasks,
+            LedgerCellRepository ledger,
             GatePolicyService gates,
             ModelContinuityService continuity
     ) {}

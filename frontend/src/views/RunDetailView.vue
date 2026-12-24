@@ -73,6 +73,8 @@ import QuickFindingModal from '@/components/QuickFindingModal.vue'
 import FindingDetailDrawer from '@/components/FindingDetailDrawer.vue'
 import AgentWorkbenchPanel from '@/components/AgentWorkbenchPanel.vue'
 import GatePolicyC2Panel from '@/components/GatePolicyC2Panel.vue'
+import LedgerGenerateModal from '@/components/LedgerGenerateModal.vue'
+import LedgerClosureModal from '@/components/LedgerClosureModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -129,6 +131,8 @@ const commanderLog = ref('')
 const loading = ref(false)
 const busy = ref(false)
 const notice = ref('')
+const showLedgerGenerate = ref(false)
+const closingCell = ref<{ cell: LedgerCell; result: 'CONFIRMED' | 'NO-RESULT' } | null>(null)
 const showStopRunBar = ref(false)
 const stopRunReason = ref('')
 const objectiveFocusHint = ref('')
@@ -714,29 +718,17 @@ async function handleUpdateReconCap(capId: string, status: string, observedCount
   }
 }
 
-async function generateBaselineLedger() {
-  busy.value = true
-  try {
-    const created = await api.generateLedgerCells(runId.value, {
-      endpoints: ['/api/auth/login', '/api/users/:id', '/api/orders', '/api/search', '/api/upload'],
-      vulnClasses: ['S01', 'S02', 'S03', 'S07', 'S10', 'C01', 'A09'],
-      paramTypes: ['GET', 'POST-JSON']
-    })
-    notice.value = `已为当前任务生成 ${created.length} 个任务账本测试格`
-    await loadAll()
-  } finally {
-    busy.value = false
-  }
+async function onLedgerGenerated(count: number) {
+  showLedgerGenerate.value = false
+  notice.value = `已根据输入的真实范围生成 ${count} 个待测任务账本格（尚未执行检测）`
+  await loadAll()
 }
 
-async function closeCell(cell: LedgerCell, result: string) {
-  await api.updateLedgerCell(runId.value, cell.cellId, {
-    status: 'CLOSED',
-    encodingsTested: cell.encodingsRequired || 40,
-    result,
-    evidencePath: `evidence/${cell.cellId}.txt`
-  })
-  notice.value = `账本格 ${cell.cellId} 已闭合为「${ledgerResultZh(result)}」`
+async function onLedgerClosed() {
+  const selected = closingCell.value
+  closingCell.value = null
+  if (!selected) return
+  notice.value = `账本格 ${selected.cell.cellId} 已按所选真实证据闭合为「${ledgerResultZh(selected.result)}」`
   await loadAll()
 }
 
@@ -1780,7 +1772,7 @@ onBeforeUnmount(() => {
     <template v-else-if="activeTab === 'ledger'">
       <div class="glass-card" style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-sm btn-primary" :disabled="busy" @click="generateBaselineLedger">生成基线任务账本</button>
+          <button class="btn btn-sm btn-primary" :disabled="busy" @click="showLedgerGenerate = true">按真实范围生成任务账本</button>
           <button class="btn btn-sm" :disabled="busy" @click="runVerifierStage('selfcheck')">技能自检</button>
           <button class="btn btn-sm" :disabled="busy" @click="runVerifierStage('pre-test')">测试前门禁</button>
           <button class="btn btn-sm" :disabled="busy" @click="runVerifierStage('post-test')">测试后校验</button>
@@ -1808,13 +1800,13 @@ onBeforeUnmount(() => {
               <td>{{ ledgerResultZh(c.result) }}</td>
               <td>
                 <div style="display:flex;gap:5px" v-if="c.status === 'OPEN'">
-                  <button class="btn btn-sm btn-emerald" @click="closeCell(c, 'NO-RESULT')">无果闭合</button>
-                  <button class="btn btn-sm btn-danger" @click="closeCell(c, 'CONFIRMED')">确认命中</button>
+                  <button class="btn btn-sm btn-emerald" @click="closingCell = { cell: c, result: 'NO-RESULT' }">无果闭合</button>
+                  <button class="btn btn-sm btn-danger" @click="closingCell = { cell: c, result: 'CONFIRMED' }">确认命中</button>
                 </div>
               </td>
             </tr>
             <tr v-if="ledgerCells.length === 0">
-              <td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px">暂无账本格，点击上方「生成基线任务账本」即可一键创建</td>
+              <td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px">暂无账本格，请按本次真实授权范围输入端点和分类后生成待测计划</td>
             </tr>
           </tbody>
         </table>
@@ -1848,6 +1840,8 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
+    <LedgerGenerateModal v-if="showLedgerGenerate" :run-id="runId" @close="showLedgerGenerate = false" @generated="onLedgerGenerated" />
+    <LedgerClosureModal v-if="closingCell" :run-id="runId" :cell="closingCell.cell" :result="closingCell.result" @close="closingCell = null" @closed="onLedgerClosed" />
     <QuickFindingModal
       v-if="showQuickFinding"
       :default-run-id="runId"

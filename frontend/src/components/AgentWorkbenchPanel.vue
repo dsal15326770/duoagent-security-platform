@@ -220,7 +220,8 @@ function clearChecked() {
 }
 
 function quickPresetsForAgent(agent: AgentTaskExecution): { label: string; prompt: string; scope?: string }[] {
-  const hostUrl = props.run.targetUrl || 'https://target.example.local'
+  const hostUrl = props.run.targetUrl?.trim()
+  if (!hostUrl) return []
   const id = agent.agentId
   if (id === 1) {
     return [

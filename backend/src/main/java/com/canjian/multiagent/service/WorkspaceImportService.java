@@ -85,10 +85,10 @@ public class WorkspaceImportService {
                 regionKey != null ? regionKey : "CN-SH",
                 null, null, null, null, null, null,
                 null, false,
-                "IMPORT-" + dir.getFileName(),
+                null, // Importing a workspace does not establish authorization.
                 detectedUrl,
                 List.of("https", "cloud", "aws", "serverless", "llm"),
-                "从本地 pentest-skill 工作区导入: " + dir
+                "从本地 pentest-skill 工作区导入: " + dir + "；目标 URL 仅为导入线索，授权引用尚未核实"
         );
 
         AssessmentRun run = orchestratorService.createRun(req);

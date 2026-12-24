@@ -967,7 +967,11 @@ public class ControlPlaneBridgeService {
                 discoveryType = "ASSET";
             }
             String assetId = strVal(body.get("assetId"), "ASSET-NEW-" + String.format("%03d", new Random().nextInt(900) + 100));
-            String candidateSelector = strVal(body.get("candidateSelector"), "sub." + Optional.ofNullable(run.getTargetHost()).orElse("example.local"));
+            String candidateSelector = strVal(body.get("candidateSelector"), "");
+            if (candidateSelector.isBlank()) {
+                return buildActionResponse("submit-replan", new ExecResult(1,
+                        "[ERROR] candidateSelector is required; no example target will be proposed", 0), null);
+            }
             String reason = strVal(body.get("reason"), "发现范围外候选资产（DISCOVERED_UNSCOPED），提交重规划待授权审阅");
 
             String reqId = "REPLAN-" + Instant.now().toEpochMilli() % 1000000;
@@ -1061,10 +1065,14 @@ public class ControlPlaneBridgeService {
             String reqId = "AMD-" + nextRev + "-" + (Instant.now().toEpochMilli() % 100000);
             String changeType = strVal(body.get("changeType"), "ADD").toUpperCase();
             if (!Set.of("ADD", "REMOVE", "MODIFY").contains(changeType)) changeType = "ADD";
-            String selector = strVal(body.get("selector"), "api-v2." + Optional.ofNullable(run.getTargetHost()).orElse("example.local"));
+            String selector = strVal(body.get("selector"), "");
+            if (selector.isBlank()) {
+                return buildActionResponse("propose-amendment", new ExecResult(1,
+                        "[ERROR] selector is required; no example target will be added to scope", 0), null);
+            }
             String kind = IPV4.matcher(selector).matches() ? "ip" : "hostname";
             String proposedBy = strVal(body.get("proposedBy"), "commander-operator");
-            String reason = strVal(body.get("reason"), "经客户书面确认追加授权目标至范围修订 Rev." + nextRev);
+            String reason = strVal(body.get("reason"), "候选范围修订 Rev." + nextRev + "；尚待客户书面授权核实");
 
             // Build schema-strict proposed scope-revision-<nextRev>.json
             Map<String, Object> scopeMap = objectMapper.readValue(readUtf8StripBom(currentScopePath), LinkedHashMap.class);
@@ -1322,14 +1330,17 @@ public class ControlPlaneBridgeService {
         int parallel = (maxParallel != null && maxParallel >= 1 && maxParallel <= 64) ? maxParallel : 6;
         double rps = (httpRps != null && httpRps >= 0.5 && httpRps <= 200.0) ? httpRps : 5.0;
 
-        List<String> rawTargets = Arrays.stream(
-                        Optional.ofNullable(run.getAuthorizedScope()).orElse(run.getTargetUrl()).split("[\\r\\n,]+"))
+        String scopeInput = strVal(run.getAuthorizedScope(), strVal(run.getTargetUrl(), strVal(run.getTargetHost(), "")));
+        if (scopeInput.isBlank()) {
+            throw new IllegalArgumentException("An authorized target is required before scope.json can be created");
+        }
+        List<String> rawTargets = Arrays.stream(scopeInput.split("[\\r\\n,]+"))
                 .map(String::trim)
                 .filter(s -> !s.isBlank())
                 .distinct()
                 .toList();
         if (rawTargets.isEmpty()) {
-            rawTargets = List.of(run.getTargetHost() != null ? run.getTargetHost() : "example.local");
+            throw new IllegalArgumentException("Authorized scope contains no target; refusing to create scope.json");
         }
 
         List<Map<String, Object>> targets = new ArrayList<>();
@@ -1354,17 +1365,7 @@ public class ControlPlaneBridgeService {
             targets.add(t);
         }
         if (targets.isEmpty()) {
-            Map<String, Object> t = new LinkedHashMap<>();
-            t.put("target_id", "TGT-001");
-            t.put("selector", run.getTargetHost() != null ? run.getTargetHost() : "example.local");
-            t.put("kind", "hostname");
-            t.put("owner", "Authorized Owner");
-            t.put("environment", "STAGING");
-            t.put("scope_status", "SCOPED_ACTIVE");
-            t.put("allowed_actions", allowedActionsForMode(mode));
-            t.put("allowed_protocols", List.of("http", "https"));
-            t.put("allowed_ports", List.of(80, 443));
-            targets.add(t);
+            throw new IllegalArgumentException("Authorized scope contains no valid selector; refusing to create scope.json");
         }
 
         Map<String, Object> budget = new LinkedHashMap<>();
