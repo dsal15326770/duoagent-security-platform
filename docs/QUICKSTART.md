@@ -34,42 +34,42 @@ python --version
 
 ```text
 <workspace>/
-├─ duoagent/
+├─ canjian-multi-agent-security-platform/
 ├─ pentest-skill/
-└─ duoagent-data/
+└─ canjian-multi-agent-security-platform-data/
    ├─ db/
    ├─ logs/
    ├─ workspaces/
    └─ admin-secrets/
 ```
 
-不要把 `duoagent-data` 放入 Git 仓库。
+不要把 `canjian-multi-agent-security-platform-data` 放入 Git 仓库。
 
 ## 4. 配置环境变量
 
 ### Windows PowerShell
 
 ```powershell
-$env:DUOAGENT_SKILL_ROOT = "<workspace>\pentest-skill"
-$env:DUOAGENT_DATA_DIR = "<workspace>\duoagent-data"
-$env:DUOAGENT_DB_PATH = "<workspace>\duoagent-data\db\duoagent_platform"
-$env:DUOAGENT_WORKSPACES_DIR = "<workspace>\duoagent-data\workspaces"
-$env:DUOAGENT_LOG_FILE = "<workspace>\duoagent-data\logs\backend.log"
-$env:DUOAGENT_ADMIN_PASSWORD = "<strong-bootstrap-password>"
+$env:CANJIAN_SKILL_ROOT = "<workspace>\pentest-skill"
+$env:CANJIAN_DATA_DIR = "<workspace>\canjian-multi-agent-security-platform-data"
+$env:CANJIAN_DB_PATH = "<workspace>\canjian-multi-agent-security-platform-data\db\canjian_multi_agent_security_platform"
+$env:CANJIAN_WORKSPACES_DIR = "<workspace>\canjian-multi-agent-security-platform-data\workspaces"
+$env:CANJIAN_LOG_FILE = "<workspace>\canjian-multi-agent-security-platform-data\logs\backend.log"
+$env:CANJIAN_ADMIN_PASSWORD = "<strong-bootstrap-password>"
 ```
 
 ### Linux Bash
 
 ```bash
-export DUOAGENT_SKILL_ROOT="<workspace>/pentest-skill"
-export DUOAGENT_DATA_DIR="<workspace>/duoagent-data"
-export DUOAGENT_DB_PATH="<workspace>/duoagent-data/db/duoagent_platform"
-export DUOAGENT_WORKSPACES_DIR="<workspace>/duoagent-data/workspaces"
-export DUOAGENT_LOG_FILE="<workspace>/duoagent-data/logs/backend.log"
-export DUOAGENT_ADMIN_PASSWORD='<strong-bootstrap-password>'
+export CANJIAN_SKILL_ROOT="<workspace>/pentest-skill"
+export CANJIAN_DATA_DIR="<workspace>/canjian-multi-agent-security-platform-data"
+export CANJIAN_DB_PATH="<workspace>/canjian-multi-agent-security-platform-data/db/canjian_multi_agent_security_platform"
+export CANJIAN_WORKSPACES_DIR="<workspace>/canjian-multi-agent-security-platform-data/workspaces"
+export CANJIAN_LOG_FILE="<workspace>/canjian-multi-agent-security-platform-data/logs/backend.log"
+export CANJIAN_ADMIN_PASSWORD='<strong-bootstrap-password>'
 ```
 
-如果不设置 `DUOAGENT_ADMIN_PASSWORD`，后端会随机生成首次登录密码并保存到运行数据目录中的 `admin-secrets/bootstrap-admin.txt`。读取后应立即修改密码并妥善保护或销毁该文件。
+如果不设置 `CANJIAN_ADMIN_PASSWORD`，后端会随机生成首次登录密码并保存到运行数据目录中的 `admin-secrets/bootstrap-admin.txt`。读取后应立即修改密码并妥善保护或销毁该文件。
 
 ## 5. 构建
 
@@ -145,7 +145,7 @@ GET http://127.0.0.1:5173/
 
 如果技能不可用：
 
-1. 确认 `DUOAGENT_SKILL_ROOT` 指向技能根目录；
+1. 确认 `CANJIAN_SKILL_ROOT` 指向技能根目录；
 2. 确认存在 `references/_meta/agents-registry.json`；
 3. 确认存在 `verifier/gate-manifest.json`；
 4. 确认后端进程账户有只读权限；

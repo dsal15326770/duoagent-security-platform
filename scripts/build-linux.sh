@@ -20,4 +20,4 @@ cd "${ROOT_DIR}/frontend"
 npm ci --prefer-offline 2>/dev/null || npm install
 npm run build
 
-echo "Build complete. JAR: ${ROOT_DIR}/backend/build/libs/duoagent-platform-backend-1.0.0.jar"
+echo "Build complete. JAR: ${ROOT_DIR}/backend/build/libs/canjian-multi-agent-security-platform-backend-1.0.0.jar"

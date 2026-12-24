@@ -70,8 +70,8 @@ def main():
 
     secret = Path(args.node_secret).read_text(encoding="utf-8").strip()
     env = os.environ.copy()
-    env["DUOAGENT_NODE_SECRET"] = secret
-    client = Path(__file__).resolve().parent.parent / "client-agent" / "duoagent_client.py"
+    env["CANJIAN_NODE_SECRET"] = secret
+    client = Path(__file__).resolve().parent.parent / "client-agent" / "canjian_security_agent_client.py"
     completed = subprocess.run([
         sys.executable, str(client), "--server", args.base, "--node-id", args.node_id,
         "--state-file", args.state_file, "--once"

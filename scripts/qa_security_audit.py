@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Automated QA, RBAC Isolation, Security Hardening & Performance Verification Suite
-for DuoAgent Security Platform (http://127.0.0.1:18080).
+for 残剑多智能体安全检测平台 Security Platform (http://127.0.0.1:18080).
 Strictly defensive validation of authentication, multi-tenant isolation, input validation,
 and remote client-agent gateway protections.
 """
@@ -29,13 +29,13 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-BASE = os.environ.get("DUOAGENT_QA_URL", "http://127.0.0.1:18085").rstrip("/")
-ADMIN_USER = os.environ.get("DUOAGENT_ADMIN_USER", "admin")
-ADMIN_PASS = os.environ.get("DUOAGENT_ADMIN_PASS", "")
-QA_USER_A = os.environ.get("DUOAGENT_QA_USER_A", "qa_a_" + secrets.token_hex(6)).strip().lower()
-QA_USER_B = os.environ.get("DUOAGENT_QA_USER_B", "qa_b_" + secrets.token_hex(6)).strip().lower()
-QA_USER_A_PASS = os.environ.get("DUOAGENT_QA_USER_A_PASS", "Qa9!" + secrets.token_urlsafe(24))
-QA_USER_B_PASS = os.environ.get("DUOAGENT_QA_USER_B_PASS", "Qb9!" + secrets.token_urlsafe(24))
+BASE = os.environ.get("CANJIAN_QA_URL", "http://127.0.0.1:18085").rstrip("/")
+ADMIN_USER = os.environ.get("CANJIAN_ADMIN_USER", "admin")
+ADMIN_PASS = os.environ.get("CANJIAN_ADMIN_PASS", "")
+QA_USER_A = os.environ.get("CANJIAN_QA_USER_A", "qa_a_" + secrets.token_hex(6)).strip().lower()
+QA_USER_B = os.environ.get("CANJIAN_QA_USER_B", "qa_b_" + secrets.token_hex(6)).strip().lower()
+QA_USER_A_PASS = os.environ.get("CANJIAN_QA_USER_A_PASS", "Qa9!" + secrets.token_urlsafe(24))
+QA_USER_B_PASS = os.environ.get("CANJIAN_QA_USER_B_PASS", "Qb9!" + secrets.token_urlsafe(24))
 QA_USERNAME_PATTERN = re.compile(r"^[a-z0-9_.-]{3,40}$")
 LOCK_PASS = "Ql9!" + secrets.token_urlsafe(24)
 LOCK_NEW_PASS = "Qn9!" + secrets.token_urlsafe(24)
@@ -132,18 +132,18 @@ def sign_node_headers(node_id: str, secret: str, method: str, path: str, raw_bod
 
 
 def main():
-    if os.environ.get("DUOAGENT_QA_CONFIRM") != "I_UNDERSTAND_MUTATING_QA":
+    if os.environ.get("CANJIAN_QA_CONFIRM") != "I_UNDERSTAND_MUTATING_QA":
         raise SystemExit(
             "Refusing the mutating QA suite without "
-            "DUOAGENT_QA_CONFIRM=I_UNDERSTAND_MUTATING_QA"
+            "CANJIAN_QA_CONFIRM=I_UNDERSTAND_MUTATING_QA"
         )
     if not ADMIN_PASS:
-        raise SystemExit("DUOAGENT_ADMIN_PASS is required; no default administrator password is assumed")
+        raise SystemExit("CANJIAN_ADMIN_PASS is required; no default administrator password is assumed")
     if not QA_USERNAME_PATTERN.fullmatch(QA_USER_A) or not QA_USERNAME_PATTERN.fullmatch(QA_USER_B):
         raise SystemExit("QA account names must match ^[a-z0-9_.-]{3,40}$")
     if QA_USER_A == QA_USER_B or "admin" in {QA_USER_A, QA_USER_B}:
         raise SystemExit("QA account names must be distinct and must not be admin")
-    print(f"=== DuoAgent Platform QA & Security Verification ({BASE}) ===\n")
+    print(f"=== 残剑多智能体安全检测平台 Platform QA & Security Verification ({BASE}) ===\n")
 
     # ---------------- 1. Unauthenticated Endpoint Checks ----------------
     code, st_body, st_hdrs, _ = http_req("GET", "/api/auth/status")
@@ -329,7 +329,7 @@ def main():
                and first_invocation and len(str(continuity_cp.get("checkpointSha256", ""))) == 64,
                f"dispatch={c_ad}, checkpoint={c_cp}, state={continuity_cp.get('state') if isinstance(continuity_cp, dict) else None}")
 
-        continuity_marker = "DUOAGENT_MODEL_PARTIAL_PROGRESS_OK"
+        continuity_marker = "CANJIAN_MODEL_PARTIAL_PROGRESS_OK"
         c_hb, heartbeat_cp, _, _ = http_req("POST", f"/api/runs/{red_run_id}/continuity/agents/2/heartbeat", token=tok_a,
             body={
                 "invocationId": first_invocation,
@@ -412,7 +412,7 @@ def main():
                c_sn == 200 and c_bind == 200 and bind_body.get("authorizedRunId") == red_run_id,
                f"register={c_sn}, bind={c_bind}, boundRun={bind_body.get('authorizedRunId') if isinstance(bind_body, dict) else None}")
 
-        shell_marker = "DUOAGENT_AUTHORIZED_SHELL_LIVE_OK"
+        shell_marker = "CANJIAN_AUTHORIZED_SHELL_LIVE_OK"
         c_dispatch, dispatched_shell, _, _ = http_req("POST", f"/api/runs/{red_run_id}/control-plane/c2/shell/dispatch",
             token=tok_a, body={
                 "nodeId": shell_node_id,
@@ -433,9 +433,9 @@ def main():
         shell_client_ok = False
         shell_client_detail = "not executed"
         if shell_secret and shell_task_id:
-            client_py = os.path.join(os.path.dirname(__file__), "..", "client-agent", "duoagent_client.py")
+            client_py = os.path.join(os.path.dirname(__file__), "..", "client-agent", "canjian_security_agent_client.py")
             shell_client_env = os.environ.copy()
-            shell_client_env["DUOAGENT_NODE_SECRET"] = shell_secret
+            shell_client_env["CANJIAN_NODE_SECRET"] = shell_secret
             cp = subprocess.run([
                 sys.executable, client_py, "--server", BASE, "--node-id", shell_node_id, "--once"
             ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45,
@@ -744,13 +744,13 @@ def main():
     record("CLIENT_ALLOWLIST", "Server rejects non-allowlisted client action (EXEC_SHELL -> 400)",
            c_t1 == 200 and c_t2 == 200 and c_tbad == 400, f"t1={c_t1}, t2={c_t2}, bad={c_tbad}")
 
-    # Execute actual duoagent_client.py --once for qa-node-a
+    # Execute actual canjian_security_agent_client.py --once for qa-node-a
     client_agent_dir = PROJECT_ROOT / "client-agent"
-    client_script = str(client_agent_dir / "duoagent_client.py")
+    client_script = str(client_agent_dir / "canjian_security_agent_client.py")
     client_env = os.environ.copy()
-    client_env["DUOAGENT_NODE_SECRET"] = sec_a
+    client_env["CANJIAN_NODE_SECRET"] = sec_a
     client_args = [sys.executable, client_script, "--server", BASE, "--node-id", "qa-node-a"]
-    client_state_file = os.environ.get("DUOAGENT_TEST_CLIENT_STATE_FILE", "").strip()
+    client_state_file = os.environ.get("CANJIAN_TEST_CLIENT_STATE_FILE", "").strip()
     if client_state_file:
         client_args.extend(["--state-file", client_state_file])
     p_once = subprocess.run(
@@ -763,24 +763,24 @@ def main():
         and "ok=True" in p_once.stdout
         and "tasks_executed=1" in p_once.stdout
     )
-    record("CLIENT_FUNC", "duoagent_client.py --once completed heartbeat + poll + TOOL_INVENTORY",
+    record("CLIENT_FUNC", "canjian_security_agent_client.py --once completed heartbeat + poll + TOOL_INVENTORY",
            once_ok,
            p_once.stdout.strip().replace("\n", " | ")[:220])
 
-    # Performance benchmark via duoagent_client.py --benchmark 20
+    # Performance benchmark via canjian_security_agent_client.py --benchmark 20
     p_bench = subprocess.run(
         client_args + ["--benchmark", "20"], capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=30, env=client_env
     )
     bench_ok = p_bench.returncode == 0 and '"succeeded": 20' in p_bench.stdout
-    record("CLIENT_PERF", "duoagent_client.py --benchmark 20 (signed HMAC throughput & latency)",
+    record("CLIENT_PERF", "canjian_security_agent_client.py --benchmark 20 (signed HMAC throughput & latency)",
            bench_ok, p_bench.stdout.strip().replace("\n", " "))
 
-    # Client-side allowlist unit check: ensure duoagent_client refuses non-allowlisted action even if injected
+    # Client-side allowlist unit check: ensure canjian_security_agent_client refuses non-allowlisted action even if injected
     p_client_guard = subprocess.run(
         [sys.executable, "-c",
          "import sys; sys.path.insert(0, sys.argv[1]); "
-         "import duoagent_client as c; r = c.execute_allowlisted_task({'actionType': 'SHELL_EXEC', 'cmd': 'id'}); "
+         "import canjian_security_agent_client as c; r = c.execute_allowlisted_task({'actionType': 'SHELL_EXEC', 'cmd': 'id'}); "
          "assert r['success'] is False and r['data']['rejected'] is True; print('CLIENT_ALLOWLIST_OK')",
          str(client_agent_dir)],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15

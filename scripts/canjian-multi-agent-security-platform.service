@@ -1,0 +1,28 @@
+[Unit]
+Description=CanJian Multi-Agent Security Testing Platform (Linux Service)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/canjian-multi-agent-security-platform
+Environment=CANJIAN_PORT=18080
+Environment=CANJIAN_DATA_DIR=/opt/canjian-multi-agent-security-platform/data
+# The legacy basename is intentional so an in-place data-directory copy keeps
+# the existing H2 database. Override CANJIAN_DB_PATH for a new installation.
+Environment=CANJIAN_DB_PATH=/opt/canjian-multi-agent-security-platform/data/db/duoagent_platform
+Environment=CANJIAN_WORKSPACES_DIR=/opt/canjian-multi-agent-security-platform/data/workspaces
+Environment=CANJIAN_LOG_FILE=/opt/canjian-multi-agent-security-platform/data/logs/backend.log
+Environment=CANJIAN_SKILL_ROOT=/opt/canjian-multi-agent-security-platform/pentest-skill
+Environment=CANJIAN_PYTHON=python3
+Environment=CANJIAN_H2_CONSOLE=false
+ExecStart=/usr/bin/java -Djava.io.tmpdir=/opt/canjian-multi-agent-security-platform/.tmp -jar /opt/canjian-multi-agent-security-platform/backend/build/libs/canjian-multi-agent-security-platform-backend-1.0.0.jar
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/canjian-multi-agent-security-platform/data /opt/canjian-multi-agent-security-platform/.tmp
+
+[Install]
+WantedBy=multi-user.target

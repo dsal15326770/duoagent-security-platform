@@ -88,9 +88,9 @@ def main():
         raise SystemExit("USER display names must not be blank")
     provision_targets = ((user_a, display_a), (user_b, display_b))
 
-    current_admin_password = os.environ.get("DUOAGENT_ADMIN_PASS", "")
+    current_admin_password = os.environ.get("CANJIAN_ADMIN_PASS", "")
     if not current_admin_password:
-        raise SystemExit("DUOAGENT_ADMIN_PASS is required")
+        raise SystemExit("CANJIAN_ADMIN_PASS is required")
     admin_token = login(args.base, "admin", current_admin_password)
     status, users = request(args.base, "GET", "/api/auth/users", token=admin_token)
     if status != 200 or not isinstance(users, list):

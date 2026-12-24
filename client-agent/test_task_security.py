@@ -5,16 +5,18 @@ import hmac
 import importlib.util
 import io
 import json
+import os
 import platform
 from pathlib import Path
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 
-MODULE_PATH = Path(__file__).with_name("duoagent_client.py")
-SPEC = importlib.util.spec_from_file_location("duoagent_client_task_security", MODULE_PATH)
+MODULE_PATH = Path(__file__).with_name("canjian_security_agent_client.py")
+SPEC = importlib.util.spec_from_file_location("canjian_security_agent_client_task_security", MODULE_PATH)
 dc = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
 SPEC.loader.exec_module(dc)
@@ -43,6 +45,32 @@ def signed_task(task_id="NTASK-SEC-001", action="HEALTH_CHECK", params_json="{}"
 
 
 class TaskEnvelopeSecurityTests(unittest.TestCase):
+    def test_secret_environment_rename_keeps_legacy_fallback_and_new_precedence(self):
+        with mock.patch.dict(os.environ, {"DUOAGENT_NODE_SECRET": "a" * 64}, clear=True):
+            self.assertEqual("a" * 64, dc.load_node_secret())
+        with mock.patch.dict(
+            os.environ,
+            {"CANJIAN_NODE_SECRET": "b" * 64, "DUOAGENT_NODE_SECRET": "a" * 64},
+            clear=True,
+        ):
+            self.assertEqual("b" * 64, dc.load_node_secret())
+
+    def test_default_state_file_atomically_migrates_legacy_replay_journal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            legacy_dir = Path(tmp) / ".duoagent"
+            legacy_dir.mkdir()
+            legacy_state = legacy_dir / f"task-replay-{NODE_ID}.json"
+            legacy_state.write_text(
+                json.dumps({"version": 1, "consumed": []}),
+                encoding="utf-8",
+            )
+            with mock.patch.object(dc.os.path, "expanduser", return_value=tmp):
+                migrated = Path(dc.default_state_file(NODE_ID))
+            self.assertEqual(Path(tmp) / ".canjian-multi-agent-security-platform" / legacy_state.name, migrated)
+            self.assertTrue(migrated.is_file())
+            self.assertEqual(legacy_state.read_bytes(), migrated.read_bytes())
+            dc.ReplayJournal(str(migrated))
+
     def test_unsigned_task_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             journal = dc.ReplayJournal(str(Path(tmp) / "state.json"))

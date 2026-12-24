@@ -6,23 +6,25 @@
 
 ## 1. 环境变量
 
+`CANJIAN_*` 是正式前缀。原部署使用的 `DUOAGENT_*` 在本次改名版本中仍作为低优先级兼容输入：两者同时存在时以 `CANJIAN_*` 为准。兼容入口用于无损升级，不建议新部署继续使用旧前缀。
+
 | 变量 | 建议值/说明 |
 |---|---|
-| `DUOAGENT_PORT` | 后端端口，默认 18080 |
-| `DUOAGENT_BIND_ADDRESS` | 默认 `127.0.0.1` |
-| `DUOAGENT_DATA_DIR` | 数据根目录，必须在仓库外或被 Git 忽略 |
-| `DUOAGENT_DB_PATH` | H2 文件前缀，不带扩展名 |
-| `DUOAGENT_WORKSPACES_DIR` | 每任务 Shared Store 根目录 |
-| `DUOAGENT_LOG_FILE` | 后端日志路径 |
-| `DUOAGENT_SKILL_ROOT` | 外部 pentest-skill 根目录 |
-| `DUOAGENT_PYTHON` | Python 解释器路径或命令 |
-| `DUOAGENT_H2_CONSOLE` | 应保持 `false` |
-| `DUOAGENT_JWT_SECRET` | 可由 Secret Store 注入；不得提交 Git |
-| `DUOAGENT_ADMIN_PASSWORD` | 首次管理员密码；部署后立即轮换 |
-| `DUOAGENT_TOKEN_TTL_MINUTES` | 登录令牌有效期 |
-| `DUOAGENT_ALLOW_PRIVATE_PROBES` | 默认 `false`，谨慎控制私网探测 |
-| `DUOAGENT_FRONTEND_HOST` | 前端监听地址，默认回环 |
-| `DUOAGENT_FRONTEND_PORT` | 前端端口，默认 5173 |
+| `CANJIAN_PORT` | 后端端口，默认 18080 |
+| `CANJIAN_BIND_ADDRESS` | 默认 `127.0.0.1` |
+| `CANJIAN_DATA_DIR` | 数据根目录，必须在仓库外或被 Git 忽略 |
+| `CANJIAN_DB_PATH` | H2 文件前缀，不带扩展名 |
+| `CANJIAN_WORKSPACES_DIR` | 每任务 Shared Store 根目录 |
+| `CANJIAN_LOG_FILE` | 后端日志路径 |
+| `CANJIAN_SKILL_ROOT` | 外部 pentest-skill 根目录 |
+| `CANJIAN_PYTHON` | Python 解释器路径或命令 |
+| `CANJIAN_H2_CONSOLE` | 应保持 `false` |
+| `CANJIAN_JWT_SECRET` | 可由 Secret Store 注入；不得提交 Git |
+| `CANJIAN_ADMIN_PASSWORD` | 首次管理员密码；部署后立即轮换 |
+| `CANJIAN_TOKEN_TTL_MINUTES` | 登录令牌有效期 |
+| `CANJIAN_ALLOW_PRIVATE_PROBES` | 默认 `false`，谨慎控制私网探测 |
+| `CANJIAN_FRONTEND_HOST` | 前端监听地址，默认回环 |
+| `CANJIAN_FRONTEND_PORT` | 前端端口，默认 5173 |
 
 路径应使用环境变量，不要在源码、README 或发布包中保留开发者用户名、盘符或机器专用目录。
 
@@ -78,7 +80,7 @@
 
 C2 和 Shell 只适用于 `AUTHORIZED_RED_TEAM` 或 `PURPLE_TEAM`。
 
-C2 ACK 的预算依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`。平台在调用外部队列工具前，先把 `commandId + nonce` 对应的回调数和传输字节预留到 Agent 可写工作区之外的 `${DUOAGENT_DATA_DIR}/c2-budget/run-<runId>.jsonl`。相同计数的精确重试复用原预留；计数不一致、累计超限、账本损坏或无法持久化时均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留，避免重试风暴绕过预算。
+C2 ACK 的预算依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`。平台在调用外部队列工具前，先把 `commandId + nonce` 对应的回调数和传输字节预留到 Agent 可写工作区之外的 `${CANJIAN_DATA_DIR}/c2-budget/run-<runId>.jsonl`。相同计数的精确重试复用原预留；计数不一致、累计超限、账本损坏或无法持久化时均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留，避免重试风暴绕过预算。
 
 C2 计划和命令账本中的 `token_env_var` 只允许使用 `ASSESSMENT_C2_*` 专用命名空间，不能把瞬态 token 注入 `PATH`、`PYTHONPATH`、`JAVA_TOOL_OPTIONS` 等进程控制变量。
 
@@ -140,7 +142,7 @@ API Key 应由 Secret 管理设施提供。页面保存或 `/models` 连通性�
 推荐通过仅当前账户可读的 Secret 文件启动：
 
 ```bash
-python3 client-agent/duoagent_client.py \
+python3 client-agent/canjian_security_agent_client.py \
   --server https://manager.example.test \
   --node-id <node-id> \
   --secret-file <path-to-node-secret> \
@@ -164,9 +166,9 @@ H2 使用文件模式并由 JPA 管理 Schema。单机部署可使用当前连�
 ## 12. 推荐生产基线
 
 ```text
-DUOAGENT_BIND_ADDRESS=127.0.0.1
-DUOAGENT_H2_CONSOLE=false
-DUOAGENT_ALLOW_PRIVATE_PROBES=false
+CANJIAN_BIND_ADDRESS=127.0.0.1
+CANJIAN_H2_CONSOLE=false
+CANJIAN_ALLOW_PRIVATE_PROBES=false
 ```
 
 再通过 TLS 反向代理向授权管理网络提供访问。

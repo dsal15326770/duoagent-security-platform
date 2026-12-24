@@ -1057,7 +1057,7 @@ onMounted(() => {
         </div>
       </div>
       <div v-else class="glass-card" style="padding:24px;text-align:center;color:var(--text-secondary)">
-        尚未注册远程客户端节点。点击右上角「注册受限客户端节点」后，在 Kali Linux / Ubuntu / Windows 虚拟机运行 <span class="mono">python3 duoagent_client.py</span> 即可安全接入。
+        尚未注册远程客户端节点。点击右上角「注册受限客户端节点」后，在 Kali Linux / Ubuntu / Windows 虚拟机运行 <span class="mono">python3 canjian_security_agent_client.py</span> 即可安全接入。
       </div>
 
       <!-- Recent Client Tasks & Security Audit Logs -->
@@ -1420,7 +1420,7 @@ onMounted(() => {
           </div>
           <div class="field">
             <label>Linux / Kali VM 启动命令示例（请将平台 IP 替换为宿主机可达地址）</label>
-            <pre class="cmd-pre mono">python3 duoagent_client.py --server http://&lt;管理平台IP&gt;:18080 --node-id {{ revealedSecretModal.nodeId }} --secret {{ revealedSecretModal.secret }}</pre>
+            <pre class="cmd-pre mono">python3 canjian_security_agent_client.py --server http://&lt;管理平台IP&gt;:18080 --node-id {{ revealedSecretModal.nodeId }} --secret {{ revealedSecretModal.secret }}</pre>
           </div>
           <div style="display:flex;justify-content:flex-end">
             <button class="btn btn-primary" @click="revealedSecretModal = null">我已妥善保存，关闭弹窗</button>

@@ -174,7 +174,7 @@ PING / HOST_SUMMARY / SLEEP / EXIT
 - 回调次数和传输字节采用任务级累计预算；
 - ACK、Cancel、STOP 和证据导出。
 
-平台依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`，在执行外部 ACK 工具前将 `commandId + nonce` 的预算预留写入 Agent 可写工作区之外的 `${DUOAGENT_DATA_DIR}/c2-budget/run-<runId>.jsonl`。精确重试不会重复扣减；超限、计数漂移、账本损坏或写入失败均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留。
+平台依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`，在执行外部 ACK 工具前将 `commandId + nonce` 的预算预留写入 Agent 可写工作区之外的 `${CANJIAN_DATA_DIR}/c2-budget/run-<runId>.jsonl`。精确重试不会重复扣减；超限、计数漂移、账本损坏或写入失败均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留。
 
 计划和命令账本里的 `token_env_var` 必须属于 `ASSESSMENT_C2_*` 专用命名空间，不能指向 `PATH`、`PYTHONPATH`、`JAVA_TOOL_OPTIONS` 等进程控制变量。
 

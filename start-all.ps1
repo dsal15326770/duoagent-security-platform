@@ -1,8 +1,8 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $Root = (Resolve-Path -LiteralPath $PSScriptRoot).Path
 $PowerShell = (Get-Command "powershell.exe" -ErrorAction Stop).Source
-$BackendPort = if ($env:DUOAGENT_PORT) { [int]$env:DUOAGENT_PORT } else { 18080 }
-$FrontendPort = if ($env:DUOAGENT_FRONTEND_PORT) { [int]$env:DUOAGENT_FRONTEND_PORT } else { 5173 }
+$BackendPort = if ($env:CANJIAN_PORT) { [int]$env:CANJIAN_PORT } elseif ($env:DUOAGENT_PORT) { [int]$env:DUOAGENT_PORT } else { 18080 }
+$FrontendPort = if ($env:CANJIAN_FRONTEND_PORT) { [int]$env:CANJIAN_FRONTEND_PORT } elseif ($env:DUOAGENT_FRONTEND_PORT) { [int]$env:DUOAGENT_FRONTEND_PORT } else { 5173 }
 
 function Wait-TcpPort {
     param(
@@ -38,7 +38,7 @@ function Get-ListenerProcessId {
 }
 
 Write-Host "===========================================================" -ForegroundColor Cyan
-Write-Host " DuoAgent Multi-Agent Security Collaboration Platform" -ForegroundColor Cyan
+Write-Host " 残剑多智能体安全检测平台" -ForegroundColor Cyan
 Write-Host " Project root: $Root" -ForegroundColor Cyan
 Write-Host "===========================================================" -ForegroundColor Cyan
 

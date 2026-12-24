@@ -279,21 +279,21 @@ def main():
     parser.add_argument("--base", default="http://127.0.0.1:18080")
     parser.add_argument(
         "--controllers",
-        default=str(PROJECT_ROOT / "backend" / "src" / "main" / "java" / "com" / "duoagent" / "platform" / "controller"),
+        default=str(PROJECT_ROOT / "backend" / "src" / "main" / "java" / "com" / "canjian" / "multiagent" / "controller"),
     )
     parser.add_argument("--output", required=True)
     parser.add_argument("--expected-route-count", type=int, default=151)
-    parser.add_argument("--user-a", default=os.environ.get("DUOAGENT_QA_USER_A", ""))
-    parser.add_argument("--password-a", default=os.environ.get("DUOAGENT_QA_USER_A_PASS", ""))
-    parser.add_argument("--user-b", default=os.environ.get("DUOAGENT_QA_USER_B", ""))
-    parser.add_argument("--password-b", default=os.environ.get("DUOAGENT_QA_USER_B_PASS", ""))
+    parser.add_argument("--user-a", default=os.environ.get("CANJIAN_QA_USER_A", ""))
+    parser.add_argument("--password-a", default=os.environ.get("CANJIAN_QA_USER_A_PASS", ""))
+    parser.add_argument("--user-b", default=os.environ.get("CANJIAN_QA_USER_B", ""))
+    parser.add_argument("--password-b", default=os.environ.get("CANJIAN_QA_USER_B_PASS", ""))
     args = parser.parse_args()
     if not args.user_a or not args.user_b:
-        parser.error("set DUOAGENT_QA_USER_A and DUOAGENT_QA_USER_B or pass both usernames explicitly")
+        parser.error("set CANJIAN_QA_USER_A and CANJIAN_QA_USER_B or pass both usernames explicitly")
     if args.user_a == args.user_b:
         parser.error("the two QA usernames must be different")
     if not args.password_a or not args.password_b:
-        parser.error("set DUOAGENT_QA_USER_A_PASS and DUOAGENT_QA_USER_B_PASS or pass both passwords explicitly")
+        parser.error("set CANJIAN_QA_USER_A_PASS and CANJIAN_QA_USER_B_PASS or pass both passwords explicitly")
     raise SystemExit(run_matrix(args))
 
 

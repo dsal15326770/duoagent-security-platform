@@ -56,7 +56,7 @@
 - Finding 证据写入 `evidence/findings`；
 - Repeater 证据写入 `evidence/payload-replay`；
 - Shell 证据写入 `evidence/c2-shell`；
-- C2 依据 ACK 上报计数预留累计回调/字节预算，并写入 Agent 可写工作区之外的 `${DUOAGENT_DATA_DIR}/c2-budget/run-<runId>.jsonl`；通过格式检查但被外部工具拒绝的 token 或其他外部工具失败仍消耗预留，这是 fail-closed 设计；
+- C2 依据 ACK 上报计数预留累计回调/字节预算，并写入 Agent 可写工作区之外的 `${CANJIAN_DATA_DIR}/c2-budget/run-<runId>.jsonl`；通过格式检查但被外部工具拒绝的 token 或其他外部工具失败仍消耗预留，这是 fail-closed 设计；
 - 连续性断点写入数据库和原子 JSON；
 - 重要策略修改追加审计 JSONL；
 - 敏感 Header 和令牌在持久化前脱敏。

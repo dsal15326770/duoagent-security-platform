@@ -1,8 +1,17 @@
-# DuoAgent 多智能体安全协作与态势感知平台
+# 残剑多智能体安全检测平台
 
-DuoAgent 是面向**已取得书面授权的安全评估、紫队协作、配置审查与修复复测**的多智能体编排平台。平台提供任务范围治理、65 个专业 Agent 的依赖图、证据化问题管理、独立 QA、受控 HTTP Repeater、客户端节点和模型断联续跑控制协议。
+残剑多智能体安全检测平台 是面向**已取得书面授权的安全评估、紫队协作、配置审查与修复复测**的多智能体编排平台。平台提供任务范围治理、65 个专业 Agent 的依赖图、证据化问题管理、独立 QA、受控 HTTP Repeater、客户端节点和模型断联续跑控制协议。
 
 > **授权边界**：本项目仅用于所有者明确授权的系统、隔离靶场或竞赛环境。使用者必须自行确认授权范围、测试窗口、数据处理和回滚义务。平台不会把“状态已更新”“字段已填写”或“模型生成了描述”视为真实执行结果。
+
+公开仓库：[`dsal153267703-sudo/canjian-multi-agent-security-platform`](https://github.com/dsal153267703-sudo/canjian-multi-agent-security-platform)
+
+```bash
+git clone https://github.com/dsal153267703-sudo/canjian-multi-agent-security-platform.git
+cd canjian-multi-agent-security-platform
+```
+
+> **改名兼容说明**：`残剑多智能体安全检测平台` 是正式产品名，`canjian-multi-agent-security-platform` 是代码与仓库标识。新版优先读取 `CANJIAN_*`；为确保原部署的数据、登录会话和客户端防重放状态不丢失，旧 `DUOAGENT_*`、旧 H2 数据库 basename、旧浏览器键和 `~/.duoagent` 状态只作为一版迁移/兼容入口保留。新部署不应继续创建旧标识。
 
 ## 当前实现边界
 
@@ -60,20 +69,22 @@ flowchart LR
 
 ```text
 <workspace>/
-├─ duoagent/          # 本仓库
+├─ canjian-multi-agent-security-platform/          # 本仓库
 ├─ pentest-skill/     # 外部依赖
-└─ duoagent-data/     # 数据库、日志和任务工作区，不提交 Git
+└─ canjian-multi-agent-security-platform-data/     # 数据库、日志和任务工作区，不提交 Git
 ```
 
 ### 关键环境变量
 
 ```text
-DUOAGENT_SKILL_ROOT=<workspace>/pentest-skill
-DUOAGENT_DATA_DIR=<workspace>/duoagent-data
-DUOAGENT_DB_PATH=<workspace>/duoagent-data/db/duoagent_platform
-DUOAGENT_WORKSPACES_DIR=<workspace>/duoagent-data/workspaces
-DUOAGENT_ADMIN_PASSWORD=<strong-bootstrap-password>
+CANJIAN_SKILL_ROOT=<workspace>/pentest-skill
+CANJIAN_DATA_DIR=<workspace>/canjian-multi-agent-security-platform-data
+CANJIAN_DB_PATH=<workspace>/canjian-multi-agent-security-platform-data/db/canjian_multi_agent_security_platform
+CANJIAN_WORKSPACES_DIR=<workspace>/canjian-multi-agent-security-platform-data/workspaces
+CANJIAN_ADMIN_PASSWORD=<strong-bootstrap-password>
 ```
+
+若从改名前版本原地升级，不要手工删除旧数据库或客户端状态。启动器会优先使用显式 `CANJIAN_*`，其次兼容 `DUOAGENT_*`；发现只有旧 `data/db/duoagent_platform.mv.db` 时会继续连接旧库，避免出现“数据看似丢失”。浏览器首次加载新版时会迁移登录令牌和界面偏好；客户端会原子迁移防重放 journal，迁移失败时继续使用旧 journal，而不是以空状态运行。
 
 Windows：
 
@@ -141,6 +152,7 @@ flowchart TD
 - [安全模型](docs/SECURITY_MODEL.md)
 - [配置参考](docs/CONFIGURATION.md)
 - [数据生命周期](docs/DATA_LIFECYCLE.md)
+- [旧名称无损升级与回滚](docs/RENAME_MIGRATION.md)
 
 ## 发布前验证原则
 
@@ -216,42 +228,42 @@ python --version
 
 ```text
 <workspace>/
-├─ duoagent/
+├─ canjian-multi-agent-security-platform/
 ├─ pentest-skill/
-└─ duoagent-data/
+└─ canjian-multi-agent-security-platform-data/
    ├─ db/
    ├─ logs/
    ├─ workspaces/
    └─ admin-secrets/
 ```
 
-不要把 `duoagent-data` 放入 Git 仓库。
+不要把 `canjian-multi-agent-security-platform-data` 放入 Git 仓库。
 
 ### 4. 配置环境变量
 
 #### Windows PowerShell
 
 ```powershell
-$env:DUOAGENT_SKILL_ROOT = "<workspace>\pentest-skill"
-$env:DUOAGENT_DATA_DIR = "<workspace>\duoagent-data"
-$env:DUOAGENT_DB_PATH = "<workspace>\duoagent-data\db\duoagent_platform"
-$env:DUOAGENT_WORKSPACES_DIR = "<workspace>\duoagent-data\workspaces"
-$env:DUOAGENT_LOG_FILE = "<workspace>\duoagent-data\logs\backend.log"
-$env:DUOAGENT_ADMIN_PASSWORD = "<strong-bootstrap-password>"
+$env:CANJIAN_SKILL_ROOT = "<workspace>\pentest-skill"
+$env:CANJIAN_DATA_DIR = "<workspace>\canjian-multi-agent-security-platform-data"
+$env:CANJIAN_DB_PATH = "<workspace>\canjian-multi-agent-security-platform-data\db\canjian_multi_agent_security_platform"
+$env:CANJIAN_WORKSPACES_DIR = "<workspace>\canjian-multi-agent-security-platform-data\workspaces"
+$env:CANJIAN_LOG_FILE = "<workspace>\canjian-multi-agent-security-platform-data\logs\backend.log"
+$env:CANJIAN_ADMIN_PASSWORD = "<strong-bootstrap-password>"
 ```
 
 #### Linux Bash
 
 ```bash
-export DUOAGENT_SKILL_ROOT="<workspace>/pentest-skill"
-export DUOAGENT_DATA_DIR="<workspace>/duoagent-data"
-export DUOAGENT_DB_PATH="<workspace>/duoagent-data/db/duoagent_platform"
-export DUOAGENT_WORKSPACES_DIR="<workspace>/duoagent-data/workspaces"
-export DUOAGENT_LOG_FILE="<workspace>/duoagent-data/logs/backend.log"
-export DUOAGENT_ADMIN_PASSWORD='<strong-bootstrap-password>'
+export CANJIAN_SKILL_ROOT="<workspace>/pentest-skill"
+export CANJIAN_DATA_DIR="<workspace>/canjian-multi-agent-security-platform-data"
+export CANJIAN_DB_PATH="<workspace>/canjian-multi-agent-security-platform-data/db/canjian_multi_agent_security_platform"
+export CANJIAN_WORKSPACES_DIR="<workspace>/canjian-multi-agent-security-platform-data/workspaces"
+export CANJIAN_LOG_FILE="<workspace>/canjian-multi-agent-security-platform-data/logs/backend.log"
+export CANJIAN_ADMIN_PASSWORD='<strong-bootstrap-password>'
 ```
 
-如果不设置 `DUOAGENT_ADMIN_PASSWORD`，后端会随机生成首次登录密码并保存到运行数据目录中的 `admin-secrets/bootstrap-admin.txt`。读取后应立即修改密码并妥善保护或销毁该文件。
+如果不设置 `CANJIAN_ADMIN_PASSWORD`，后端会随机生成首次登录密码并保存到运行数据目录中的 `admin-secrets/bootstrap-admin.txt`。读取后应立即修改密码并妥善保护或销毁该文件。
 
 ### 5. 构建
 
@@ -327,7 +339,7 @@ GET http://127.0.0.1:5173/
 
 如果技能不可用：
 
-1. 确认 `DUOAGENT_SKILL_ROOT` 指向技能根目录；
+1. 确认 `CANJIAN_SKILL_ROOT` 指向技能根目录；
 2. 确认存在 `references/_meta/agents-registry.json`；
 3. 确认存在 `verifier/gate-manifest.json`；
 4. 确认后端进程账户有只读权限；
@@ -639,7 +651,7 @@ Agent 派发后，外部模型 Worker 应：
 
 ### 1. 设计目标
 
-DuoAgent 将“任务编排”“真实执行”“证据验证”和“最终交付”分开：
+残剑多智能体安全检测平台 将“任务编排”“真实执行”“证据验证”和“最终交付”分开：
 
 - 编排器决定谁在什么条件下可以开始；
 - 外部模型 Worker、MCP 或客户端节点执行真实动作；
@@ -731,7 +743,7 @@ flowchart TB
     ModelWorker <-->|"续跑 API"| BE
 
     subgraph VM["隔离 VM / 授权客户端"]
-        Agent["duoagent_client.py"]
+        Agent["canjian_security_agent_client.py"]
         Tools["本地安全工具"]
         Agent --> Tools
     end
@@ -894,21 +906,21 @@ MCP 服务是外部工具能力，不应默认信任。每个服务应有明确�
 
 | 变量 | 建议值/说明 |
 |---|---|
-| `DUOAGENT_PORT` | 后端端口，默认 18080 |
-| `DUOAGENT_BIND_ADDRESS` | 默认 `127.0.0.1` |
-| `DUOAGENT_DATA_DIR` | 数据根目录，必须在仓库外或被 Git 忽略 |
-| `DUOAGENT_DB_PATH` | H2 文件前缀，不带扩展名 |
-| `DUOAGENT_WORKSPACES_DIR` | 每任务 Shared Store 根目录 |
-| `DUOAGENT_LOG_FILE` | 后端日志路径 |
-| `DUOAGENT_SKILL_ROOT` | 外部 pentest-skill 根目录 |
-| `DUOAGENT_PYTHON` | Python 解释器路径或命令 |
-| `DUOAGENT_H2_CONSOLE` | 应保持 `false` |
-| `DUOAGENT_JWT_SECRET` | 可由 Secret Store 注入；不得提交 Git |
-| `DUOAGENT_ADMIN_PASSWORD` | 首次管理员密码；部署后立即轮换 |
-| `DUOAGENT_TOKEN_TTL_MINUTES` | 登录令牌有效期 |
-| `DUOAGENT_ALLOW_PRIVATE_PROBES` | 默认 `false`，谨慎控制私网探测 |
-| `DUOAGENT_FRONTEND_HOST` | 前端监听地址，默认回环 |
-| `DUOAGENT_FRONTEND_PORT` | 前端端口，默认 5173 |
+| `CANJIAN_PORT` | 后端端口，默认 18080 |
+| `CANJIAN_BIND_ADDRESS` | 默认 `127.0.0.1` |
+| `CANJIAN_DATA_DIR` | 数据根目录，必须在仓库外或被 Git 忽略 |
+| `CANJIAN_DB_PATH` | H2 文件前缀，不带扩展名 |
+| `CANJIAN_WORKSPACES_DIR` | 每任务 Shared Store 根目录 |
+| `CANJIAN_LOG_FILE` | 后端日志路径 |
+| `CANJIAN_SKILL_ROOT` | 外部 pentest-skill 根目录 |
+| `CANJIAN_PYTHON` | Python 解释器路径或命令 |
+| `CANJIAN_H2_CONSOLE` | 应保持 `false` |
+| `CANJIAN_JWT_SECRET` | 可由 Secret Store 注入；不得提交 Git |
+| `CANJIAN_ADMIN_PASSWORD` | 首次管理员密码；部署后立即轮换 |
+| `CANJIAN_TOKEN_TTL_MINUTES` | 登录令牌有效期 |
+| `CANJIAN_ALLOW_PRIVATE_PROBES` | 默认 `false`，谨慎控制私网探测 |
+| `CANJIAN_FRONTEND_HOST` | 前端监听地址，默认回环 |
+| `CANJIAN_FRONTEND_PORT` | 前端端口，默认 5173 |
 
 路径应使用环境变量，不要在源码、README 或发布包中保留开发者用户名、盘符或机器专用目录。
 
@@ -964,7 +976,7 @@ MCP 服务是外部工具能力，不应默认信任。每个服务应有明确�
 
 C2 和 Shell 只适用于 `AUTHORIZED_RED_TEAM` 或 `PURPLE_TEAM`。
 
-C2 ACK 的预算依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`。平台在调用外部队列工具前，先把 `commandId + nonce` 对应的回调数和传输字节预留到 Agent 可写工作区之外的 `${DUOAGENT_DATA_DIR}/c2-budget/run-<runId>.jsonl`。相同计数的精确重试复用原预留；计数不一致、累计超限、账本损坏或无法持久化时均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留，避免重试风暴绕过预算。
+C2 ACK 的预算依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`。平台在调用外部队列工具前，先把 `commandId + nonce` 对应的回调数和传输字节预留到 Agent 可写工作区之外的 `${CANJIAN_DATA_DIR}/c2-budget/run-<runId>.jsonl`。相同计数的精确重试复用原预留；计数不一致、累计超限、账本损坏或无法持久化时均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留，避免重试风暴绕过预算。
 
 C2 计划和命令账本中的 `token_env_var` 只允许使用 `ASSESSMENT_C2_*` 专用命名空间，不能把瞬态 token 注入 `PATH`、`PYTHONPATH`、`JAVA_TOOL_OPTIONS` 等进程控制变量。
 
@@ -1026,7 +1038,7 @@ API Key 应由 Secret 管理设施提供。页面保存或 `/models` 连通性�
 推荐通过仅当前账户可读的 Secret 文件启动：
 
 ```bash
-python3 client-agent/duoagent_client.py \
+python3 client-agent/canjian_security_agent_client.py \
   --server https://manager.example.test \
   --node-id <node-id> \
   --secret-file <path-to-node-secret> \
@@ -1050,9 +1062,9 @@ H2 使用文件模式并由 JPA 管理 Schema。单机部署可使用当前连�
 ### 12. 推荐生产基线
 
 ```text
-DUOAGENT_BIND_ADDRESS=127.0.0.1
-DUOAGENT_H2_CONSOLE=false
-DUOAGENT_ALLOW_PRIVATE_PROBES=false
+CANJIAN_BIND_ADDRESS=127.0.0.1
+CANJIAN_H2_CONSOLE=false
+CANJIAN_ALLOW_PRIVATE_PROBES=false
 ```
 
 再通过 TLS 反向代理向授权管理网络提供访问。
@@ -1820,7 +1832,7 @@ PING / HOST_SUMMARY / SLEEP / EXIT
 - 回调次数和传输字节采用任务级累计预算；
 - ACK、Cancel、STOP 和证据导出。
 
-平台依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`，在执行外部 ACK 工具前将 `commandId + nonce` 的预算预留写入 Agent 可写工作区之外的 `${DUOAGENT_DATA_DIR}/c2-budget/run-<runId>.jsonl`。精确重试不会重复扣减；超限、计数漂移、账本损坏或写入失败均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留。
+平台依据 ACK 请求上报的 `callbackDelta`、`requestBytes` 和 `responseBytes`，在执行外部 ACK 工具前将 `commandId + nonce` 的预算预留写入 Agent 可写工作区之外的 `${CANJIAN_DATA_DIR}/c2-budget/run-<runId>.jsonl`。精确重试不会重复扣减；超限、计数漂移、账本损坏或写入失败均 fail closed。通过平台格式检查、但被外部工具判定为错误的 token，以及外部工具的其他失败，都不会退还预留。
 
 计划和命令账本里的 `token_env_var` 必须属于 `ASSESSMENT_C2_*` 专用命名空间，不能指向 `PATH`、`PYTHONPATH`、`JAVA_TOOL_OPTIONS` 等进程控制变量。
 
@@ -1935,7 +1947,7 @@ PING / HOST_SUMMARY / SLEEP / EXIT
 - Finding 证据写入 `evidence/findings`；
 - Repeater 证据写入 `evidence/payload-replay`；
 - Shell 证据写入 `evidence/c2-shell`；
-- C2 依据 ACK 上报计数预留累计回调/字节预算，并写入 Agent 可写工作区之外的 `${DUOAGENT_DATA_DIR}/c2-budget/run-<runId>.jsonl`；通过格式检查但被外部工具拒绝的 token 或其他外部工具失败仍消耗预留，这是 fail-closed 设计；
+- C2 依据 ACK 上报计数预留累计回调/字节预算，并写入 Agent 可写工作区之外的 `${CANJIAN_DATA_DIR}/c2-budget/run-<runId>.jsonl`；通过格式检查但被外部工具拒绝的 token 或其他外部工具失败仍消耗预留，这是 fail-closed 设计；
 - 连续性断点写入数据库和原子 JSON；
 - 重要策略修改追加审计 JSONL；
 - 敏感 Header 和令牌在持久化前脱敏。

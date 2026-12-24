@@ -9,7 +9,7 @@ ext['logback.version'] = '1.5.34'
 ext['log4j2.version'] = '2.26.1'
 ext['tomcat.version'] = '10.1.62'
 
-group = 'com.duoagent'
+group = 'com.canjian'
 version = '1.0.0'
 
 java {

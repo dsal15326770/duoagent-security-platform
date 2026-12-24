@@ -52,9 +52,9 @@ async function handleSubmit() {
   <div class="login-page">
     <div class="login-topbar">
       <div class="lt-brand">
-        <div class="brand-mark">多智</div>
+        <div class="brand-mark">残剑</div>
         <div>
-          <div class="lt-title">多智能体安全协作治理平台</div>
+          <div class="lt-title">残剑多智能体安全检测平台</div>
           <div class="lt-sub mono">pentest-skill v{{ platformMeta.version }} · Windows & Linux 跨平台</div>
         </div>
       </div>

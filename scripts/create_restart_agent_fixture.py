@@ -43,9 +43,9 @@ def main():
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
-    password = os.environ.get("DUOAGENT_ADMIN_PASS", "")
+    password = os.environ.get("CANJIAN_ADMIN_PASS", "")
     if not password:
-        raise SystemExit("DUOAGENT_ADMIN_PASS is required")
+        raise SystemExit("CANJIAN_ADMIN_PASS is required")
     code, login = request(args.base, "POST", "/api/auth/login", body={
         "username": "admin", "password": password
     })
@@ -70,8 +70,8 @@ def main():
         raise RuntimeError(f"task dispatch failed: HTTP {code} {task}")
 
     env = os.environ.copy()
-    env["DUOAGENT_NODE_SECRET"] = secret
-    client = Path(__file__).resolve().parent.parent / "client-agent" / "duoagent_client.py"
+    env["CANJIAN_NODE_SECRET"] = secret
+    client = Path(__file__).resolve().parent.parent / "client-agent" / "canjian_security_agent_client.py"
     completed = subprocess.run([
         sys.executable, str(client), "--server", args.base, "--node-id", args.node_id,
         "--state-file", args.state_file, "--once"

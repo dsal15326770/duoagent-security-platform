@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-DuoAgent Client VM Functional, Performance & Anti-Reverse-Control Verification Suite.
+残剑多智能体安全检测平台 Client VM Functional, Performance & Anti-Reverse-Control Verification Suite.
 Zero third-party dependencies (Python 3.8+ stdlib only) — runs directly inside Linux (Kali/Ubuntu/Debian) or Windows VMs.
 
 Usage inside VM:
-  DUOAGENT_NODE_SECRET=<NODE_SECRET> python3 vm_client_qa.py --server http://<HOST_IP>:18080 --node-id <NODE_ID>
+  CANJIAN_NODE_SECRET=<NODE_SECRET> python3 vm_client_qa.py --server http://<HOST_IP>:18080 --node-id <NODE_ID>
 """
 import argparse
 import hashlib
@@ -45,32 +45,37 @@ def raw_post(server: str, path: str, body: str, headers: dict, method: str = "PO
 
 
 def main():
-    ap = argparse.ArgumentParser(description="DuoAgent In-VM Client Functional, Performance & Anti-Reverse-Control QA")
+    ap = argparse.ArgumentParser(description="残剑多智能体安全检测平台 In-VM Client Functional, Performance & Anti-Reverse-Control QA")
     ap.add_argument("--server", required=True, help="Management server URL, e.g. http://192.168.1.10:18080")
     ap.add_argument("--node-id", required=True, help="Registered client nodeId")
-    ap.add_argument("--secret", "--node-secret", dest="secret", default=os.environ.get("DUOAGENT_NODE_SECRET", ""))
+    ap.add_argument(
+        "--secret",
+        "--node-secret",
+        dest="secret",
+        default=os.environ.get("CANJIAN_NODE_SECRET") or os.environ.get("DUOAGENT_NODE_SECRET", ""),
+    )
     ap.add_argument("--bench-count", type=int, default=25, help="Number of signed heartbeat requests for benchmark")
     ap.add_argument("--include-quarantine-test", action="store_true",
                     help="Also trigger 5-strike auto-quarantine (will quarantine this node until admin reactivates it)")
     args = ap.parse_args()
 
     if not args.secret:
-        print("Error: --secret or DUOAGENT_NODE_SECRET is required", file=sys.stderr)
+        print("Error: --secret or CANJIAN_NODE_SECRET is required", file=sys.stderr)
         sys.exit(2)
 
-    client_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "duoagent_client.py")
+    client_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "canjian_security_agent_client.py")
     client_args = [sys.executable, client_py, "--server", args.server, "--node-id", args.node_id]
     if args.server.lower().startswith("http://"):
         client_args.append("--allow-insecure-http")
     client_env = os.environ.copy()
-    client_env["DUOAGENT_NODE_SECRET"] = args.secret
+    client_env["CANJIAN_NODE_SECRET"] = args.secret
     results = []
 
     def check(name: str, ok: bool, detail: str = ""):
         results.append((name, ok, detail))
         print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f" -> {detail}" if detail else ""))
 
-    print(f"=== DuoAgent VM Client QA on {platform.platform()} -> {args.server} ===\n")
+    print(f"=== 残剑多智能体安全检测平台 VM Client QA on {platform.platform()} -> {args.server} ===\n")
 
     # 1. Functional test: heartbeat + poll + execute any pending allowlisted tasks
     p1 = subprocess.run(client_args + ["--once"], capture_output=True, text=True, timeout=30, env=client_env)
@@ -84,7 +89,7 @@ def main():
 
     # 3. Client-side anti-reverse-control: local allowlist refuses arbitrary shell commands
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import duoagent_client as dc
+    import canjian_security_agent_client as dc
     refused = dc.execute_allowlisted_task({"actionType": "EXEC_SHELL", "cmd": "whoami"})
     check("VM_CLIENT_ALLOWLIST", refused.get("success") is False and refused.get("data", {}).get("rejected") is True,
           refused.get("summary", ""))

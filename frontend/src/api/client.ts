@@ -42,7 +42,13 @@ import type {
   VulnClassSpec
 } from '@/types'
 
-export const TOKEN_STORAGE_KEY = 'duoagent-auth-token'
+export const TOKEN_STORAGE_KEY = 'canjian-auth-token'
+export const LEGACY_TOKEN_STORAGE_KEY = 'duoagent-auth-token'
+
+if (!localStorage.getItem(TOKEN_STORAGE_KEY)) {
+  const legacyToken = localStorage.getItem(LEGACY_TOKEN_STORAGE_KEY)
+  if (legacyToken) localStorage.setItem(TOKEN_STORAGE_KEY, legacyToken)
+}
 
 export const http = axios.create({
   baseURL: '/api',
@@ -65,7 +71,8 @@ http.interceptors.response.use(
     const reqUrl: string = err?.config?.url || ''
     if (status === 401 && !reqUrl.includes('/auth/login') && !reqUrl.includes('/auth/status')) {
       localStorage.removeItem(TOKEN_STORAGE_KEY)
-      window.dispatchEvent(new CustomEvent('duoagent:unauthorized'))
+      localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY)
+      window.dispatchEvent(new CustomEvent('canjian:unauthorized'))
     }
     return Promise.reject(err)
   }

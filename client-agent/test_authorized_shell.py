@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 
-MODULE_PATH = Path(__file__).with_name("duoagent_client.py")
-SPEC = importlib.util.spec_from_file_location("duoagent_client_under_test", MODULE_PATH)
+MODULE_PATH = Path(__file__).with_name("canjian_security_agent_client.py")
+SPEC = importlib.util.spec_from_file_location("canjian_security_agent_client_under_test", MODULE_PATH)
 dc = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
 SPEC.loader.exec_module(dc)

@@ -76,9 +76,9 @@ def main():
     parser.add_argument("--token-output")
     args = parser.parse_args()
 
-    password = os.environ.get("DUOAGENT_ADMIN_PASS", "")
+    password = os.environ.get("CANJIAN_ADMIN_PASS", "")
     if not password:
-        raise SystemExit("DUOAGENT_ADMIN_PASS is required")
+        raise SystemExit("CANJIAN_ADMIN_PASS is required")
     status, login = request(args.base, "POST", "/api/auth/login", body={
         "username": args.username, "password": password
     })

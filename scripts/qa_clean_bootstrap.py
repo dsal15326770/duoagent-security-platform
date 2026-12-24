@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that a fresh DuoAgent data directory starts without demo runs.
+"""Verify that a fresh 残剑多智能体安全检测平台 data directory starts without demo runs.
 
 The script keeps all generated credentials, databases and logs in the explicitly
 supplied QA directory. It never writes them into the source tree.
@@ -76,7 +76,7 @@ def main() -> int:
     if not skill_root.is_dir():
         raise SystemExit(f"Skill root does not exist: {skill_root}")
 
-    jar = project / "backend" / "build" / "libs" / "duoagent-platform-backend-1.0.0.jar"
+    jar = project / "backend" / "build" / "libs" / "canjian-multi-agent-security-platform-backend-1.0.0.jar"
     if not jar.is_file():
         raise SystemExit(f"Backend JAR is missing: {jar}")
 
@@ -90,18 +90,18 @@ def main() -> int:
     env = os.environ.copy()
     env.update(
         {
-            "DUOAGENT_PORT": str(args.port),
-            "DUOAGENT_BIND_ADDRESS": "127.0.0.1",
-            "DUOAGENT_DATA_DIR": str(data_dir),
-            "DUOAGENT_DB_PATH": str(data_dir / "db" / "duoagent_platform"),
-            "DUOAGENT_WORKSPACES_DIR": str(workspaces),
-            "DUOAGENT_LOG_FILE": str(log_dir / "backend.log"),
-            "DUOAGENT_SKILL_ROOT": str(skill_root),
-            "DUOAGENT_H2_CONSOLE": "false",
+            "CANJIAN_PORT": str(args.port),
+            "CANJIAN_BIND_ADDRESS": "127.0.0.1",
+            "CANJIAN_DATA_DIR": str(data_dir),
+            "CANJIAN_DB_PATH": str(data_dir / "db" / "canjian_multi_agent_security_platform"),
+            "CANJIAN_WORKSPACES_DIR": str(workspaces),
+            "CANJIAN_LOG_FILE": str(log_dir / "backend.log"),
+            "CANJIAN_SKILL_ROOT": str(skill_root),
+            "CANJIAN_H2_CONSOLE": "false",
         }
     )
-    env.pop("DUOAGENT_ADMIN_PASSWORD", None)
-    env.pop("DUOAGENT_JWT_SECRET", None)
+    env.pop("CANJIAN_ADMIN_PASSWORD", None)
+    env.pop("CANJIAN_JWT_SECRET", None)
 
     creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     stdout_path = qa_dir / "stdout.log"

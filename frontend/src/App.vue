@@ -108,13 +108,13 @@ onMounted(async () => {
   updateClock()
   clockTimer = window.setInterval(updateClock, 1000)
   window.addEventListener('keydown', handleGlobalKeydown)
-  window.addEventListener('duoagent:unauthorized', handleUnauthorized)
+  window.addEventListener('canjian:unauthorized', handleUnauthorized)
 })
 
 onBeforeUnmount(() => {
   if (clockTimer) window.clearInterval(clockTimer)
   window.removeEventListener('keydown', handleGlobalKeydown)
-  window.removeEventListener('duoagent:unauthorized', handleUnauthorized)
+  window.removeEventListener('canjian:unauthorized', handleUnauthorized)
 })
 
 async function handleManualRefresh() {
@@ -138,10 +138,10 @@ function openProxySettings() {
     <!-- ARTEX-inspired Collapsible Grouped Sidebar -->
     <aside class="studio-sidebar">
       <div class="brand-row" @click="router.push('/')" title="返回安全态势大屏">
-        <div class="brand-mark">多智</div>
+        <div class="brand-mark">残剑</div>
         <div v-if="!store.sidebarCollapsed" class="brand-text">
-          <div class="brand-name">多智能体安全中枢</div>
-          <div class="brand-sub">65 智能体协作平台</div>
+          <div class="brand-name">残剑多智能体安全检测平台</div>
+          <div class="brand-sub">65 智能体安全协作平台</div>
         </div>
       </div>
 

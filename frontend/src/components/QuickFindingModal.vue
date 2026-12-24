@@ -126,7 +126,7 @@ async function submit() {
   try {
     await api.createFinding(form.value)
     await Promise.all([store.loadOverview(), store.loadRuns()])
-    window.dispatchEvent(new CustomEvent('duoagent:finding-created', { detail: { runId: form.value.runId } }))
+    window.dispatchEvent(new CustomEvent('canjian:finding-created', { detail: { runId: form.value.runId } }))
     emit('created')
     emit('close')
   } catch (e: any) {

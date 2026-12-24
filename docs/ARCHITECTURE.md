@@ -4,7 +4,7 @@
 
 ## 1. 设计目标
 
-DuoAgent 将“任务编排”“真实执行”“证据验证”和“最终交付”分开：
+残剑多智能体安全检测平台 将“任务编排”“真实执行”“证据验证”和“最终交付”分开：
 
 - 编排器决定谁在什么条件下可以开始；
 - 外部模型 Worker、MCP 或客户端节点执行真实动作；
@@ -96,7 +96,7 @@ flowchart TB
     ModelWorker <-->|"续跑 API"| BE
 
     subgraph VM["隔离 VM / 授权客户端"]
-        Agent["duoagent_client.py"]
+        Agent["canjian_security_agent_client.py"]
         Tools["本地安全工具"]
         Agent --> Tools
     end

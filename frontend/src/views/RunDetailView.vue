@@ -799,11 +799,11 @@ function handleExternalFindingCreated(ev: Event) {
 
 onMounted(() => {
   loadAll()
-  window.addEventListener('duoagent:finding-created', handleExternalFindingCreated)
+  window.addEventListener('canjian:finding-created', handleExternalFindingCreated)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('duoagent:finding-created', handleExternalFindingCreated)
+  window.removeEventListener('canjian:finding-created', handleExternalFindingCreated)
 })
 </script>
 

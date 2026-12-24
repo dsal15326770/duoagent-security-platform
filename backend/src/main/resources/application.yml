@@ -1,6 +1,8 @@
 server:
-  port: ${DUOAGENT_PORT:18080}
-  address: ${DUOAGENT_BIND_ADDRESS:127.0.0.1}
+  # CANJIAN_* is canonical. DUOAGENT_* remains a one-release compatibility
+  # fallback so an in-place upgrade does not silently ignore existing config.
+  port: ${CANJIAN_PORT:${DUOAGENT_PORT:18080}}
+  address: ${CANJIAN_BIND_ADDRESS:${DUOAGENT_BIND_ADDRESS:127.0.0.1}}
   compression:
     enabled: true
     min-response-size: 1024
@@ -13,16 +15,18 @@ server:
 
 spring:
   application:
-    name: duoagent-security-platform
+    name: canjian-multi-agent-security-platform
   datasource:
-    url: jdbc:h2:file:${DUOAGENT_DB_PATH:./data/db/duoagent_platform};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE
+    # Keep the historic default database basename for upgrade continuity. New
+    # launchers use canjian_multi_agent_security_platform only when no legacy database exists.
+    url: jdbc:h2:file:${CANJIAN_DB_PATH:${DUOAGENT_DB_PATH:./data/db/duoagent_platform}};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE
     driver-class-name: org.h2.Driver
-    username: ${DUOAGENT_DB_USER:sa}
-    password: ${DUOAGENT_DB_PASSWORD:}
+    username: ${CANJIAN_DB_USER:${DUOAGENT_DB_USER:sa}}
+    password: ${CANJIAN_DB_PASSWORD:${DUOAGENT_DB_PASSWORD:}}
     hikari:
       minimum-idle: 6
       maximum-pool-size: 16
-      pool-name: DuoAgentHikariPool
+      pool-name: CanJianMultiAgentSecurityPlatformHikariPool
   jpa:
     hibernate:
       ddl-auto: update
@@ -32,22 +36,22 @@ spring:
         format_sql: false
   h2:
     console:
-      enabled: ${DUOAGENT_H2_CONSOLE:false}
+      enabled: ${CANJIAN_H2_CONSOLE:${DUOAGENT_H2_CONSOLE:false}}
       path: /h2-console
   mvc:
     async:
       request-timeout: 0
 
 platform:
-  data-dir: ${DUOAGENT_DATA_DIR:./data}
-  skill-root: ${DUOAGENT_SKILL_ROOT:./pentest-skill}
-  workspaces-dir: ${DUOAGENT_WORKSPACES_DIR:./data/workspaces}
-  python-executable: ${DUOAGENT_PYTHON:auto}
-  jwt-secret: ${DUOAGENT_JWT_SECRET:}
-  token-ttl-minutes: ${DUOAGENT_TOKEN_TTL_MINUTES:480}
-  allow-private-probe-urls: ${DUOAGENT_ALLOW_PRIVATE_PROBES:false}
+  data-dir: ${CANJIAN_DATA_DIR:${DUOAGENT_DATA_DIR:./data}}
+  skill-root: ${CANJIAN_SKILL_ROOT:${DUOAGENT_SKILL_ROOT:./pentest-skill}}
+  workspaces-dir: ${CANJIAN_WORKSPACES_DIR:${DUOAGENT_WORKSPACES_DIR:./data/workspaces}}
+  python-executable: ${CANJIAN_PYTHON:${DUOAGENT_PYTHON:auto}}
+  jwt-secret: ${CANJIAN_JWT_SECRET:${DUOAGENT_JWT_SECRET:}}
+  token-ttl-minutes: ${CANJIAN_TOKEN_TTL_MINUTES:${DUOAGENT_TOKEN_TTL_MINUTES:480}}
+  allow-private-probe-urls: ${CANJIAN_ALLOW_PRIVATE_PROBES:${DUOAGENT_ALLOW_PRIVATE_PROBES:false}}
   # Leave empty to generate a random first-install password in data/admin-secrets/bootstrap-admin.txt.
-  default-admin-password: ${DUOAGENT_ADMIN_PASSWORD:}
+  default-admin-password: ${CANJIAN_ADMIN_PASSWORD:${DUOAGENT_ADMIN_PASSWORD:}}
   cors-allowed-origins:
     - http://localhost:5173
     - http://127.0.0.1:5173
@@ -56,6 +60,6 @@ platform:
 
 logging:
   file:
-    name: ${DUOAGENT_LOG_FILE:./data/logs/backend.log}
+    name: ${CANJIAN_LOG_FILE:${DUOAGENT_LOG_FILE:./data/logs/backend.log}}
   level:
-    com.duoagent: INFO
+    com.canjian: INFO

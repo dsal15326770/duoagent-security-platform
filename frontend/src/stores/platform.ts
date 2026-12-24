@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api, TOKEN_STORAGE_KEY } from '@/api/client'
+import { api, LEGACY_TOKEN_STORAGE_KEY, TOKEN_STORAGE_KEY } from '@/api/client'
 import type {
   AuthUser,
   DashboardOverview,
@@ -15,6 +15,17 @@ import type {
   ToolchainProfileSpec
 } from '@/types'
 import { agentNameZh, agentStatusZh, findingStatusZh, phaseZh, severityZh, sseEventZh, verifierStageZh } from '@/utils/zhMap'
+
+function readMigratedPreference(canonicalKey: string, legacyKey: string, fallback: string): string {
+  const canonical = localStorage.getItem(canonicalKey)
+  if (canonical !== null) return canonical
+  const legacy = localStorage.getItem(legacyKey)
+  if (legacy !== null) {
+    localStorage.setItem(canonicalKey, legacy)
+    return legacy
+  }
+  return fallback
+}
 
 export const usePlatformStore = defineStore('platform', () => {
   // Authentication & Session State
@@ -36,9 +47,9 @@ export const usePlatformStore = defineStore('platform', () => {
   const systemMetrics = ref<SystemMetrics | null>(null)
 
   // UI Preferences (ARTEX Studio Admin style)
-  const theme = ref<'dark' | 'light'>((localStorage.getItem('duoagent-theme') as 'dark' | 'light') || 'dark')
-  const density = ref<'comfortable' | 'compact'>((localStorage.getItem('duoagent-density') as 'comfortable' | 'compact') || 'comfortable')
-  const sidebarCollapsed = ref<boolean>(localStorage.getItem('duoagent-sidebar') === '1')
+  const theme = ref<'dark' | 'light'>(readMigratedPreference('canjian-theme', 'duoagent-theme', 'dark') as 'dark' | 'light')
+  const density = ref<'comfortable' | 'compact'>(readMigratedPreference('canjian-density', 'duoagent-density', 'comfortable') as 'comfortable' | 'compact')
+  const sidebarCollapsed = ref<boolean>(readMigratedPreference('canjian-sidebar', 'duoagent-sidebar', '0') === '1')
 
   function applyPreferences() {
     document.documentElement.dataset.theme = theme.value
@@ -47,19 +58,19 @@ export const usePlatformStore = defineStore('platform', () => {
 
   function toggleTheme() {
     theme.value = theme.value === 'dark' ? 'light' : 'dark'
-    localStorage.setItem('duoagent-theme', theme.value)
+    localStorage.setItem('canjian-theme', theme.value)
     applyPreferences()
   }
 
   function toggleDensity() {
     density.value = density.value === 'comfortable' ? 'compact' : 'comfortable'
-    localStorage.setItem('duoagent-density', density.value)
+    localStorage.setItem('canjian-density', density.value)
     applyPreferences()
   }
 
   function toggleSidebar() {
     sidebarCollapsed.value = !sidebarCollapsed.value
-    localStorage.setItem('duoagent-sidebar', sidebarCollapsed.value ? '1' : '0')
+    localStorage.setItem('canjian-sidebar', sidebarCollapsed.value ? '1' : '0')
   }
 
   const selectedRunId = ref<number | null>(null)
@@ -150,6 +161,7 @@ export const usePlatformStore = defineStore('platform', () => {
     runs.value = []
     liveFeed.value = []
     localStorage.removeItem(TOKEN_STORAGE_KEY)
+    localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY)
   }
 
   async function logout() {

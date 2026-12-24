@@ -1,23 +1,48 @@
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path -LiteralPath $PSScriptRoot).Path
+
+function Get-CompatibleEnvironmentValue {
+    param(
+        [Parameter(Mandatory = $true)][string]$CanonicalName,
+        [Parameter(Mandatory = $true)][string]$LegacyName,
+        [AllowNull()][string]$DefaultValue
+    )
+    $canonical = [Environment]::GetEnvironmentVariable($CanonicalName, "Process")
+    if (-not [string]::IsNullOrWhiteSpace($canonical)) { return $canonical }
+    $legacy = [Environment]::GetEnvironmentVariable($LegacyName, "Process")
+    if (-not [string]::IsNullOrWhiteSpace($legacy)) { return $legacy }
+    return $DefaultValue
+}
+
 if (-not $env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME = "$Root\.gradle" }
 if (-not $env:TEMP) { $env:TEMP = "$Root\.tmp" }
 if (-not $env:TMP) { $env:TMP = "$Root\.tmp" }
-if (-not $env:DUOAGENT_DATA_DIR) { $env:DUOAGENT_DATA_DIR = "$Root\data" }
-if (-not $env:DUOAGENT_DB_PATH) { $env:DUOAGENT_DB_PATH = "$env:DUOAGENT_DATA_DIR\db\duoagent_platform" }
-if (-not $env:DUOAGENT_WORKSPACES_DIR) { $env:DUOAGENT_WORKSPACES_DIR = "$env:DUOAGENT_DATA_DIR\workspaces" }
-if (-not $env:DUOAGENT_LOG_FILE) { $env:DUOAGENT_LOG_FILE = "$env:DUOAGENT_DATA_DIR\logs\backend.log" }
-$env:DUOAGENT_H2_CONSOLE = "false"
-if (-not $env:DUOAGENT_BIND_ADDRESS) { $env:DUOAGENT_BIND_ADDRESS = "127.0.0.1" }
-if (-not $env:DUOAGENT_PORT) { $env:DUOAGENT_PORT = "18080" }
+$env:CANJIAN_DATA_DIR = Get-CompatibleEnvironmentValue "CANJIAN_DATA_DIR" "DUOAGENT_DATA_DIR" "$Root\data"
+$env:CANJIAN_WORKSPACES_DIR = Get-CompatibleEnvironmentValue "CANJIAN_WORKSPACES_DIR" "DUOAGENT_WORKSPACES_DIR" "$env:CANJIAN_DATA_DIR\workspaces"
+$env:CANJIAN_LOG_FILE = Get-CompatibleEnvironmentValue "CANJIAN_LOG_FILE" "DUOAGENT_LOG_FILE" "$env:CANJIAN_DATA_DIR\logs\backend.log"
 
-$dbDir = Split-Path -Parent $env:DUOAGENT_DB_PATH
-$logDir = Split-Path -Parent $env:DUOAGENT_LOG_FILE
-New-Item -ItemType Directory -Force -Path $env:GRADLE_USER_HOME,$env:TEMP,$env:DUOAGENT_DATA_DIR,$dbDir,$logDir,$env:DUOAGENT_WORKSPACES_DIR | Out-Null
+$configuredDbPath = Get-CompatibleEnvironmentValue "CANJIAN_DB_PATH" "DUOAGENT_DB_PATH" $null
+if ([string]::IsNullOrWhiteSpace($configuredDbPath)) {
+    $newDbPath = "$env:CANJIAN_DATA_DIR\db\canjian_multi_agent_security_platform"
+    $legacyDbPath = "$env:CANJIAN_DATA_DIR\db\duoagent_platform"
+    $legacyDbExists = (Test-Path -LiteralPath "$legacyDbPath.mv.db") -or (Test-Path -LiteralPath "$legacyDbPath.trace.db")
+    $newDbExists = (Test-Path -LiteralPath "$newDbPath.mv.db") -or (Test-Path -LiteralPath "$newDbPath.trace.db")
+    $env:CANJIAN_DB_PATH = if ($legacyDbExists -and -not $newDbExists) { $legacyDbPath } else { $newDbPath }
+} else {
+    $env:CANJIAN_DB_PATH = $configuredDbPath
+}
+
+$env:CANJIAN_H2_CONSOLE = "false"
+$env:CANJIAN_BIND_ADDRESS = Get-CompatibleEnvironmentValue "CANJIAN_BIND_ADDRESS" "DUOAGENT_BIND_ADDRESS" "127.0.0.1"
+$env:CANJIAN_PORT = Get-CompatibleEnvironmentValue "CANJIAN_PORT" "DUOAGENT_PORT" "18080"
+
+$dbDir = Split-Path -Parent $env:CANJIAN_DB_PATH
+$logDir = Split-Path -Parent $env:CANJIAN_LOG_FILE
+New-Item -ItemType Directory -Force -Path $env:GRADLE_USER_HOME,$env:TEMP,$env:CANJIAN_DATA_DIR,$dbDir,$logDir,$env:CANJIAN_WORKSPACES_DIR | Out-Null
 
 $Java = (Get-Command "java.exe" -ErrorAction Stop).Source
 
-$JarPath = "$Root\backend\build\libs\duoagent-platform-backend-1.0.0.jar"
+$JarPath = "$Root\backend\build\libs\canjian-multi-agent-security-platform-backend-1.0.0.jar"
 if (-not (Test-Path $JarPath)) {
     Write-Host "[Backend] Building Spring Boot JAR with project-local dependencies..." -ForegroundColor Cyan
     $Gradle = (Get-Command "gradle" -ErrorAction Stop).Source
@@ -29,5 +54,5 @@ if (-not (Test-Path $JarPath)) {
     }
 }
 
-Write-Host "[Backend] Starting Java 21 Spring Boot server on http://$($env:DUOAGENT_BIND_ADDRESS):$($env:DUOAGENT_PORT) ..." -ForegroundColor Green
+Write-Host "[Backend] Starting Java 21 Spring Boot server on http://$($env:CANJIAN_BIND_ADDRESS):$($env:CANJIAN_PORT) ..." -ForegroundColor Green
 & $Java "-Djava.io.tmpdir=$($env:TEMP)" -jar $JarPath
