@@ -8,10 +8,10 @@
 
 > **授权边界**：本项目仅用于所有者明确授权的系统、隔离靶场或竞赛环境。使用者必须自行确认授权范围、测试窗口、数据处理和回滚义务。平台不会把“状态已更新”“字段已填写”或“模型生成了描述”视为真实执行结果。
 
-公开仓库：[`dsal153267703-sudo/canjian-multi-agent-security-platform`](https://github.com/dsal153267703-sudo/canjian-multi-agent-security-platform)
+公开仓库：[`dsal15326770/canjian-multi-agent-security-platform`](https://github.com/dsal15326770/canjian-multi-agent-security-platform)
 
 ```bash
-git clone https://github.com/dsal153267703-sudo/canjian-multi-agent-security-platform.git
+git clone https://github.com/dsal15326770/canjian-multi-agent-security-platform.git
 cd canjian-multi-agent-security-platform
 ```
 
