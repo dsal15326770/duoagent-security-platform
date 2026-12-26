@@ -39,6 +39,8 @@ public class OrchestratorService {
     private static final Set<Integer> SPECIAL_AGENT_IDS = Set.of(
             41, 42, 43, 44, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64
     );
+    private static final int REVERSE_ANALYSIS_AGENT_ID = 900;
+    private static final int RECONSTRUCTION_VALIDATION_AGENT_ID = 901;
 
     private final PlatformProperties properties;
     private final SkillRegistryService skillRegistry;
@@ -91,6 +93,10 @@ public class OrchestratorService {
     public AssessmentRun createRun(CreateRunRequest req) {
         String engagementMode = normalizeEngagementMode(req.engagementMode());
         String requestedExecutionMode = normalizeExecutionMode(req.executionMode());
+        boolean reproductionRequired = Boolean.TRUE.equals(req.environmentReproductionRequired());
+        if (reproductionRequired && !"OBJECTIVE_DRIVEN".equals(requestedExecutionMode)) {
+            throw new IllegalArgumentException("题目/靶场环境复刻必须使用 OBJECTIVE_DRIVEN 调度，先完成侦察、逆向分析与独立复刻验收");
+        }
         validateRunAuthorization(req, engagementMode, requestedExecutionMode);
         GeoLocationService.GeoPreset geo = geoLocationService.resolve(
                 req.regionKey(), req.countryCode(), req.province(), req.city(), req.regionName());
@@ -122,6 +128,19 @@ public class OrchestratorService {
         run.setEngagementMode(engagementMode);
         String execMode = requestedExecutionMode;
         run.setExecutionMode(execMode);
+        run.setEnvironmentReproductionRequired(reproductionRequired);
+        LinkedHashSet<Integer> explicitlySelectedBuiltins = new LinkedHashSet<>();
+        if (req.selectedAgentIds() != null) req.selectedAgentIds().stream()
+                .filter(Objects::nonNull).filter(id -> id >= 3 && id <= 65)
+                .forEach(explicitlySelectedBuiltins::add);
+        if (req.agentDirectives() != null) req.agentDirectives().stream()
+                .filter(d -> d != null && d.agentId() != null && d.agentId() >= 3 && d.agentId() <= 65)
+                .map(AgentDirectiveInput::agentId).forEach(explicitlySelectedBuiltins::add);
+        try {
+            run.setObjectiveSelectedAgentIdsJson(objectMapper.writeValueAsString(explicitlySelectedBuiltins));
+        } catch (Exception e) {
+            throw new IllegalStateException("显式选择智能体快照失败", e);
+        }
         run.setStatus("GUIDED_WAVE".equals(execMode) ? "RUNNING" : "READY");
         run.setNotes(req.notes());
 
@@ -254,6 +273,7 @@ public class OrchestratorService {
             Path ws = Path.of(run.getWorkspacePath());
             Files.createDirectories(ws.resolve("evidence"));
             Files.createDirectories(ws.resolve("authorization"));
+            if (run.isEnvironmentReproductionRequired()) Files.createDirectories(ws.resolve("environment"));
 
             String authDoc = """
                     # 目标授权确认 (Phase 0)
@@ -530,9 +550,137 @@ public class OrchestratorService {
                 tasks.add(task);
             }
         }
+        if (run.isEnvironmentReproductionRequired()) {
+            tasks.add(environmentWorkflowTask(run, REVERSE_ANALYSIS_AGENT_ID,
+                    "ChallengeReverseAnalysis", "题目环境逆向分析与可复刻规格提取", "P1_REVERSE_ANALYSIS",
+                    "environment/reverse-analysis.md", List.of(2),
+                    "仅分析已授权题目/靶场的实际环境与侦察证据；识别程序、协议、配置和依赖，逐步记录版本、输入输出、构建条件及不确定项。"
+                            + "写入 environment/reverse-analysis.md（至少含来源、哈希、复刻假设与可验证步骤）。"
+                            + "不得把推测当作实测结果，亦不得越过授权范围。"));
+            tasks.add(environmentWorkflowTask(run, RECONSTRUCTION_VALIDATION_AGENT_ID,
+                    "EnvironmentReconstruction", "隔离环境还原与独立对照验收", "P1_REPRO_VALIDATION",
+                    EnvironmentReproductionEvidence.MANIFEST, List.of(REVERSE_ANALYSIS_AGENT_ID),
+                    "基于侦察与逆向分析在隔离环境中逐步还原题目环境；每一步保留可复现命令、版本与回滚信息。"
+                            + "独立采集原环境与复刻环境的对照证据，不得直接连接未授权目标。"
+                            + "最终写入 environment/reconstruction-manifest.json：schemaVersion=1、runCode、status=MATCHED、"
+                            + "isolationStatement、reverseAnalysisSha256、comparisonChecks（name/expected/observed/matched/"
+                            + "sourceEvidencePath/sourceSha256/recreatedEvidencePath/recreatedSha256）。"
+                            + "只有真实文件和 SHA-256 对照通过才可申请完成。"));
+        }
         agentTaskRepo.saveAll(tasks);
         writeAgentDirectivesFile(run, tasks);
         recomputeDagReadinessAndPhase(run);
+    }
+
+    private AgentTaskExecution environmentWorkflowTask(AssessmentRun run, int agentId, String code,
+                                                       String role, String phase, String output,
+                                                       List<Integer> dependencies, String prompt) {
+        AgentTaskExecution task = new AgentTaskExecution();
+        task.setRunId(run.getId());
+        task.setAgentId(agentId);
+        task.setAgentCode(code);
+        task.setTeam("challenge_environment");
+        task.setRole(role);
+        task.setPhase(phase);
+        task.setWeight("REQUIRED");
+        task.setConditionalAgent(false);
+        task.setActivated(true);
+        task.setSafetyLocked(false);
+        task.setTriggerRule("explicit-environment-reproduction-mode");
+        task.setEnvConstraint("ISOLATED_AUTHORIZED_LAB");
+        task.setLegalRisk("SCOPE_BOUND");
+        task.setOutputFile(output);
+        task.setCustomTaskPrompt(prompt);
+        try {
+            task.setDependsOnJson(objectMapper.writeValueAsString(dependencies));
+            task.setInputFilesJson(objectMapper.writeValueAsString(
+                    agentId == REVERSE_ANALYSIS_AGENT_ID
+                            ? List.of("recon-report.md", "asset-inventory.json")
+                            : List.of("environment/reverse-analysis.md")));
+        } catch (Exception e) {
+            throw new IllegalStateException("环境复刻任务依赖快照创建失败", e);
+        }
+        task.setStatus("PENDING");
+        appendAgentTrace(task, "ENVIRONMENT_WORKFLOW", "SYSTEM", "已按显式题目/靶场复刻模式加入独立证据阶段");
+        return task;
+    }
+
+    /** Add an enabled definition to a live run without rewriting any earlier Agent evidence. */
+    @Transactional
+    public AgentTaskExecution addCustomAgentToRun(Long runId, Long definitionId) {
+        AssessmentRun run = runRepo.findById(runId)
+                .orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
+        if ("STOPPED".equals(run.getStatus()) || "ACHIEVED".equalsIgnoreCase(run.getObjectiveStatus()))
+            throw new IllegalStateException("已停止或目标已达成的任务不可增补自定义智能体");
+        CustomAgentDefinition definition = customAgentService.requireEnabledForRun(definitionId);
+        if (agentTaskRepo.findByRunIdAndAgentId(runId, definition.getAgentId()).isPresent())
+            throw new IllegalArgumentException("当前任务已包含自定义智能体 #" + definition.getAgentId());
+        List<AgentTaskExecution> tasks = agentTaskRepo.findByRunIdOrderByAgentIdAsc(runId);
+        Map<Integer, AgentTaskExecution> byId = tasks.stream()
+                .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+        List<Integer> deps = customAgentService.dependencies(definition);
+        if ("OBJECTIVE_DRIVEN".equalsIgnoreCase(run.getExecutionMode()) && deps.contains(24))
+            throw new IllegalArgumentException("目标驱动任务中的自定义智能体不能依赖最终报告 #24");
+        for (Integer dep : deps) {
+            if (!byId.containsKey(dep)) throw new IllegalArgumentException("当前任务缺少自定义智能体的上游 #" + dep);
+        }
+        if (run.isEnvironmentReproductionRequired() && "P1_REVERSE_ANALYSIS".equals(definition.getPhase())) {
+            AgentTaskExecution reconstruction = byId.get(RECONSTRUCTION_VALIDATION_AGENT_ID);
+            if (reconstruction != null && Set.of("RUNNING", "COMPLETED").contains(reconstruction.getStatus()))
+                throw new IllegalStateException("复刻验收已启动，不能追加入前置逆向节点；请新建任务或先按审核流程重新复刻");
+            List<Integer> reverseIds = selectedReverseAgentIds(run, parseSignalsJson(run.getActiveSignalsJson()));
+            for (Integer dep : deps) {
+                AgentTaskExecution upstream = byId.get(dep);
+                if (dep > 2 && !reverseIds.contains(dep)
+                        && !(upstream.getCustomDefinitionId() != null
+                             && "P1_REVERSE_ANALYSIS".equals(upstream.getPhase()))) {
+                    throw new IllegalArgumentException("逆向阶段自定义智能体不能依赖复刻验收后的上游 #" + dep);
+                }
+            }
+        }
+        AgentTaskExecution task = new AgentTaskExecution();
+        task.setRunId(runId);
+        task.setAgentId(definition.getAgentId());
+        task.setAgentCode("CJ-" + definition.getAgentId() + "-" + definition.getName());
+        task.setTeam(definition.getTeam());
+        task.setRole(definition.getRole());
+        task.setPhase(definition.getPhase());
+        task.setWeight("CUSTOM");
+        task.setConditionalAgent(false);
+        task.setActivated(true);
+        task.setSafetyLocked(false);
+        task.setTriggerRule("operator-added-during-run");
+        task.setEnvConstraint("AUTHORIZED_SCOPE");
+        task.setLegalRisk("CUSTOM_REVIEW");
+        task.setOutputFile(definition.getOutputFile());
+        task.setCustomDefinitionId(definition.getId());
+        task.setCustomKnowledgePath(definition.getKnowledgePath());
+        task.setCustomKnowledgeSnapshot(customAgentService.knowledgeSnapshot(definition));
+        task.setCustomDefinitionPrompt("[管理员自定义智能体定义]\n名称：" + definition.getName()
+                + "\n职责：" + definition.getRole() + "\n执行指令：\n" + definition.getInstructions());
+        task.setCustomTaskPrompt(task.getCustomDefinitionPrompt());
+        try {
+            task.setDependsOnJson(objectMapper.writeValueAsString(deps));
+            task.setInputFilesJson(objectMapper.writeValueAsString(deps.stream()
+                    .map(byId::get).map(AgentTaskExecution::getOutputFile).filter(Objects::nonNull).toList()));
+        } catch (Exception e) {
+            throw new IllegalStateException("运行中自定义智能体依赖快照创建失败", e);
+        }
+        task.setStatus(deps.isEmpty() ? "READY" : "PENDING");
+        appendAgentTrace(task, "CUSTOM_DEFINITION", "OPERATOR", "运行中加入自定义智能体定义快照 #" + definition.getAgentId());
+        AgentTaskExecution saved = agentTaskRepo.save(task);
+        tasks.add(saved);
+        writeAgentDirectivesFile(run, tasks);
+        recomputeDagReadinessAndPhase(run);
+        appendCommanderLog(run, "[运行中增补] 已加入自定义智能体 #" + definition.getAgentId()
+                + "，依赖=" + deps + "；未伪造任何执行或完成证据");
+        realtimeEvents.broadcast("agent-updated", Map.of("runId", runId, "agentId", definition.getAgentId(),
+                "agentCode", saved.getAgentCode(), "status", saved.getStatus(), "action", "added-during-run"));
+        if ("OBJECTIVE_DRIVEN".equalsIgnoreCase(run.getExecutionMode())
+                && !Set.of("PAUSED", "STOPPED").contains(run.getStatus())) {
+            advanceObjectiveStep(runId, new ObjectiveStepRequest(objectiveBatchSize(run), false, null));
+        }
+        return saved;
     }
 
     private boolean matchesWebCoreModule(AgentSpec spec, Set<String> signals) {
@@ -759,6 +907,9 @@ public class OrchestratorService {
             throw new IllegalArgumentException(
                     "AUTHORIZED_RED_TEAM 必须始终使用 OBJECTIVE_DRIVEN，禁止切换为 " + normalized);
         }
+        if (run.isEnvironmentReproductionRequired() && !"OBJECTIVE_DRIVEN".equals(normalized)) {
+            throw new IllegalArgumentException("环境复刻任务必须保持 OBJECTIVE_DRIVEN，不能切换调度模式绕过复刻验收");
+        }
         if ("OBJECTIVE_DRIVEN".equals(normalized)) assertObjectiveCustomDependencies(runId);
         run.setExecutionMode(normalized);
         if ("OBJECTIVE_DRIVEN".equals(normalized) && (run.getObjectiveTitle() == null || run.getObjectiveTitle().isBlank())) {
@@ -835,6 +986,7 @@ public class OrchestratorService {
         List<AgentTaskExecution> toDispatch = new ArrayList<>();
         List<Integer> skippedSafetyLocked = new ArrayList<>();
         List<Integer> waitingStageIds = new ArrayList<>();
+        List<Integer> awaitingModelSelectionIds = new ArrayList<>();
         List<Integer> blockedStageIds = new ArrayList<>();
         List<Integer> missingEvidenceIds = new ArrayList<>();
         int currentlyRunning = (int) tasks.stream().filter(t -> "RUNNING".equals(t.getStatus())).count();
@@ -848,11 +1000,22 @@ public class OrchestratorService {
                 if (t == null) continue;
                 if (t.isSafetyLocked()) {
                     skippedSafetyLocked.add(aid);
+                    if (run.isEnvironmentReproductionRequired()
+                            && (stage.agentIds().contains(REVERSE_ANALYSIS_AGENT_ID)
+                                || stage.agentIds().contains(RECONSTRUCTION_VALIDATION_AGENT_ID))) {
+                        stageTasks.add(t);
+                        blockedStageIds.add(aid);
+                    }
                     continue;
                 }
                 stageTasks.add(t);
-                if ("COMPLETED".equals(t.getStatus())) {
-                    if (!gatePolicyService.hasAgentCompletionEvidence(run, t)) {
+                if (run.isEnvironmentReproductionRequired() && t.getCustomDefinitionId() != null
+                        && requiresPostReconstructionModelSelection(t)
+                        && !parseDepIds(run.getPostReconstructionModelPlanAgentIdsJson()).contains(aid)) {
+                    waitingStageIds.add(aid);
+                    awaitingModelSelectionIds.add(aid);
+                } else if ("COMPLETED".equals(t.getStatus())) {
+                    if (!hasAcceptedCompletionEvidence(run, t)) {
                         missingEvidenceIds.add(aid);
                     }
                 } else if (t.getCustomDefinitionId() != null && "PENDING".equals(t.getStatus())) {
@@ -860,7 +1023,12 @@ public class OrchestratorService {
                 } else if (t.getCustomDefinitionId() != null && "SKIPPED".equals(t.getStatus())) {
                     blockedStageIds.add(aid);
                 } else if (Set.of("READY", "PENDING", "SKIPPED").contains(t.getStatus())) {
-                    candidates.add(t);
+                    if (run.isEnvironmentReproductionRequired()
+                            && !declaredDependenciesHaveEvidence(run, t, byId)) {
+                        waitingStageIds.add(aid);
+                    } else {
+                        candidates.add(t);
+                    }
                 } else if (Set.of("RUNNING", "PAUSED").contains(t.getStatus())) {
                     waitingStageIds.add(aid);
                 } else {
@@ -869,7 +1037,7 @@ public class OrchestratorService {
             }
             if (stageTasks.isEmpty()) continue;
             boolean stageComplete = stageTasks.stream().allMatch(t -> "COMPLETED".equals(t.getStatus()))
-                    && missingEvidenceIds.isEmpty();
+                    && missingEvidenceIds.isEmpty() && awaitingModelSelectionIds.isEmpty();
             if (stageComplete) continue;
 
             chosenStage = stage;
@@ -883,12 +1051,27 @@ public class OrchestratorService {
         String stageName;
         String actionCode;
         String reason;
+        boolean awaitingPostReconstructionModelPlan = run.isEnvironmentReproductionRequired()
+                && environmentReproductionVerified(run, byId)
+                && !postReconstructionModelPlanReady(run);
 
-        if (!toDispatch.isEmpty()) {
+        if (awaitingPostReconstructionModelPlan) {
+            stageName = "阶段4 · 依据已验收环境由大模型规划后续智能体";
+            actionCode = "WAITING_FOR_MODEL_PLAN";
+            reason = "复刻对照证据已通过机械验收，但真实模型尚未返回并采纳非空的合法后续 Agent 方案；不会按旧启发式自动派发专项。"
+                    + ("PROPOSED".equals(run.getPostReconstructionModelPlanStatus()) ? "当前方案待用户采纳。"
+                    : "READY".equals(run.getPostReconstructionModelPlanStatus()) ? "复刻清单 SHA-256 已变化，原模型方案失效，请重新规划。"
+                    : "请执行 plan-next。");
+            run.setObjectiveStatus("IN_PROGRESS");
+            run.setStatus("READY");
+            toDispatch = List.of();
+            appendCommanderLog(run, "[复刻后模型规划门禁] " + reason);
+        } else if (!toDispatch.isEmpty()) {
             stageName = chosenStage.name();
             for (AgentTaskExecution t : toDispatch) {
                 t.setActivated(true);
-                if (t.getCustomDefinitionId() == null) t.setBypassDependencies(true);
+                if (t.getCustomDefinitionId() == null && !run.isEnvironmentReproductionRequired())
+                    t.setBypassDependencies(true);
                 t.setStatus("RUNNING");
                 t.setStartedAt(now);
                 t.setPausedAt(null);
@@ -929,7 +1112,9 @@ public class OrchestratorService {
                         + "；请修复、重置或按授权决定后再推进。";
             } else {
                 actionCode = "WAITING_FOR_AGENT_RESULTS";
-                reason = "当前阶段仍在等待真实执行结果：" + waitingStageIds
+                reason = (awaitingModelSelectionIds.isEmpty() ? "" : "新增自定义 Agent 尚未纳入复刻后的真实模型方案："
+                        + awaitingModelSelectionIds + "；请重新规划并采纳。")
+                        + "当前阶段仍在等待真实执行结果：" + waitingStageIds
                         + "；不会越级调度后续 QA/报告 Agent。当前并发 " + currentlyRunning + "/" + maxBatch + "。";
             }
             appendCommanderLog(run, "[目标阶段等待] " + stageName + " — " + reason);
@@ -1024,6 +1209,307 @@ public class OrchestratorService {
         return res;
     }
 
+    public boolean isEnvironmentReproductionVerified(Long runId) {
+        AssessmentRun run = runRepo.findById(runId)
+                .orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
+        if (!run.isEnvironmentReproductionRequired()) return true;
+        Map<Integer, AgentTaskExecution> byId = agentTaskRepo.findByRunIdOrderByAgentIdAsc(runId).stream()
+                .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+        return environmentReproductionVerified(run, byId);
+    }
+
+    public Map<String, Object> environmentReproductionStatus(Long runId) {
+        AssessmentRun run = runRepo.findById(runId)
+                .orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("runId", runId);
+        result.put("required", run.isEnvironmentReproductionRequired());
+        if (!run.isEnvironmentReproductionRequired()) {
+            result.put("stage", "NOT_REQUIRED");
+            result.put("accepted", true);
+            result.put("reason", "当前任务未启用题目/靶场环境复刻模式");
+            result.put("manifestSha256", null);
+            result.put("reverseAgentIds", List.of());
+            result.put("postReconstructionModelPlanStatus", "NOT_REQUIRED");
+            result.put("postReconstructionModelPlanAgentIds", List.of());
+            return result;
+        }
+        Map<Integer, AgentTaskExecution> byId = agentTaskRepo.findByRunIdOrderByAgentIdAsc(runId).stream()
+                .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+        List<Integer> reverseIds = new ArrayList<>();
+        reverseIds.add(REVERSE_ANALYSIS_AGENT_ID);
+        reverseIds.addAll(parseDepIds(run.getEnvironmentReverseAgentIdsJson()));
+        EnvironmentReproductionEvidence.Validation validation =
+                EnvironmentReproductionEvidence.validate(run, objectMapper);
+        boolean accepted = environmentReproductionVerified(run, byId);
+        String stage;
+        String reason;
+        if (!isEvidenceBackedCompleted(run, byId.get(2))) {
+            stage = "RECON";
+            reason = "等待 Recon #2 的真实侦察产物和完成证据";
+        } else if (!reverseStageComplete(run, byId)) {
+            stage = "REVERSE_ANALYSIS";
+            reason = "等待通用及适用逆向智能体的真实分析工件；安全锁定节点需要专项授权";
+        } else if (!accepted) {
+            stage = "RECONSTRUCTION_VALIDATION";
+            reason = "等待隔离环境逐步还原与独立证据验收：" + validation.reason();
+        } else {
+            stage = "VERIFIED";
+            reason = validation.reason();
+        }
+        result.put("stage", stage);
+        result.put("accepted", accepted);
+        result.put("reason", reason);
+        result.put("manifestSha256", accepted ? validation.manifestSha256() : null);
+        result.put("reverseAgentIds", reverseIds);
+        result.put("postReconstructionModelPlanStatus", run.getPostReconstructionModelPlanStatus());
+        result.put("postReconstructionModelPlanAgentIds", parseDepIds(run.getPostReconstructionModelPlanAgentIdsJson()));
+        result.put("postReconstructionModelPlanBoundToCurrentManifest", postReconstructionModelPlanReady(run));
+        return result;
+    }
+
+    private boolean hasAcceptedCompletionEvidence(AssessmentRun run, AgentTaskExecution task) {
+        return task != null && gatePolicyService.hasAgentCompletionEvidence(run, task)
+                && (task.getAgentId() != RECONSTRUCTION_VALIDATION_AGENT_ID
+                    || EnvironmentReproductionEvidence.validate(run, objectMapper).accepted());
+    }
+
+    private boolean isEvidenceBackedCompleted(AssessmentRun run, AgentTaskExecution task) {
+        return task != null && task.isActivated() && !task.isSafetyLocked()
+                && "COMPLETED".equals(task.getStatus()) && hasAcceptedCompletionEvidence(run, task);
+    }
+
+    private boolean reverseStageComplete(AssessmentRun run, Map<Integer, AgentTaskExecution> byId) {
+        if (!isEvidenceBackedCompleted(run, byId.get(REVERSE_ANALYSIS_AGENT_ID))) return false;
+        for (Integer id : parseDepIds(run.getEnvironmentReverseAgentIdsJson())) {
+            if (!isEvidenceBackedCompleted(run, byId.get(id))) return false;
+        }
+        for (AgentTaskExecution task : byId.values()) {
+            if (task.getAgentId() >= CustomAgentService.FIRST_CUSTOM_AGENT_ID && task.isActivated()
+                    && "P1_REVERSE_ANALYSIS".equals(task.getPhase())
+                    && !isEvidenceBackedCompleted(run, task)) return false;
+        }
+        return true;
+    }
+
+    private boolean environmentReproductionVerified(AssessmentRun run, Map<Integer, AgentTaskExecution> byId) {
+        return isEvidenceBackedCompleted(run, byId.get(2)) && reverseStageComplete(run, byId)
+                && isEvidenceBackedCompleted(run, byId.get(RECONSTRUCTION_VALIDATION_AGENT_ID));
+    }
+
+    boolean declaredDependenciesHaveEvidence(AssessmentRun run, AgentTaskExecution task,
+                                             Map<Integer, AgentTaskExecution> byId) {
+        if (task.getAgentId() <= 2) return true;
+        Set<Integer> selectedSpecialists = new HashSet<>(parseDepIds(run.getPostReconstructionModelPlanAgentIdsJson()));
+        selectedSpecialists.addAll(parseDepIds(run.getEnvironmentReverseAgentIdsJson()));
+        for (Integer depId : parseDepIds(task.getDependsOnJson())) {
+            if (depId == 1) continue; // Commander is a control-plane initialization, not model work.
+            // Registry chain/QA nodes declare all possible specialist inputs. In a
+            // model-selected challenge run, an unselected specialist is inapplicable,
+            // not an unfinished prerequisite. Custom and closure dependencies remain strict.
+            if (run.isEnvironmentReproductionRequired() && depId >= 3 && depId <= 65
+                    && (depId < 19 || depId > 24) && !selectedSpecialists.contains(depId)) continue;
+            if (!isEvidenceBackedCompleted(run, byId.get(depId))) return false;
+        }
+        return true;
+    }
+
+    private boolean postReconstructionModelPlanReady(AssessmentRun run) {
+        if (!"READY".equals(run.getPostReconstructionModelPlanStatus())) return false;
+        EnvironmentReproductionEvidence.Validation evidence =
+                EnvironmentReproductionEvidence.validate(run, objectMapper);
+        return evidence.accepted() && evidence.manifestSha256() != null
+                && evidence.manifestSha256().equalsIgnoreCase(run.getPostReconstructionManifestSha256());
+    }
+
+    /** Called only after a real model response has been parsed and reviewed by the conversation service. */
+    @Transactional
+    public Map<String, Object> markPostReconstructionModelPlan(Long runId, Collection<Integer> ids, boolean autoApply) {
+        AssessmentRun run = runRepo.findById(runId)
+                .orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
+        if (!run.isEnvironmentReproductionRequired())
+            throw new IllegalArgumentException("当前任务未启用环境复刻模式");
+        if ("STOPPED".equals(run.getStatus()) || "ACHIEVED".equalsIgnoreCase(run.getObjectiveStatus()))
+            throw new IllegalStateException("已停止或已达成的任务不能修改模型规划");
+        Map<Integer, AgentTaskExecution> byId = agentTaskRepo.findByRunIdOrderByAgentIdAsc(runId).stream()
+                .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+        if (!environmentReproductionVerified(run, byId))
+            throw new IllegalStateException("隔离环境复刻验收未通过，不能规划后续 Agent");
+        EnvironmentReproductionEvidence.Validation currentEvidence =
+                EnvironmentReproductionEvidence.validate(run, objectMapper);
+        LinkedHashSet<Integer> approved = validateObjectiveProposal(run, ids, byId);
+        if (postReconstructionModelPlanReady(run)) {
+            for (Integer oldId : parseDepIds(run.getPostReconstructionModelPlanAgentIdsJson())) {
+                AgentTaskExecution started = byId.get(oldId);
+                if (started != null && requiresPostReconstructionModelSelection(started)
+                        && Set.of("RUNNING", "PAUSED", "COMPLETED").contains(started.getStatus())) approved.add(oldId);
+            }
+        }
+        if (approved.size() > 32) throw new IllegalArgumentException("复刻后规划及已启动任务合计不得超过 32 个 Agent");
+        try {
+            run.setPostReconstructionModelPlanAgentIdsJson(objectMapper.writeValueAsString(approved));
+        } catch (Exception e) {
+            throw new IllegalStateException("模型规划 Agent 快照失败", e);
+        }
+        run.setPostReconstructionModelPlanStatus(autoApply ? "READY" : "PROPOSED");
+        run.setPostReconstructionManifestSha256(currentEvidence.manifestSha256());
+        if (autoApply) activateApprovedAgents(byId, approved);
+        runRepo.save(run);
+        agentTaskRepo.saveAll(byId.values());
+        writeAgentDirectivesFile(run, new ArrayList<>(byId.values()));
+        recomputeDagReadinessAndPhase(run);
+        appendCommanderLog(run, "[复刻后模型规划] 状态=" + run.getPostReconstructionModelPlanStatus()
+                + "，已校验候选 Agent=" + approved + (autoApply ? "；已采纳并准备有界派发" : "；待用户采纳"));
+        realtimeEvents.broadcast("run-updated", Map.of("runId", runId, "action", "post-reconstruction-model-plan",
+                "planStatus", run.getPostReconstructionModelPlanStatus(), "agentIds", approved));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("runId", runId);
+        response.put("planStatus", run.getPostReconstructionModelPlanStatus());
+        response.put("selectedAgentIds", new ArrayList<>(approved));
+        if (autoApply && !"PAUSED".equals(run.getStatus()) && !"STOPPED".equals(run.getStatus())) {
+            response.put("advance", advanceObjectiveStep(runId,
+                    new ObjectiveStepRequest(objectiveBatchSize(run), false, "基于已验收环境的真实模型规划")));
+        }
+        return response;
+    }
+
+    /** Approval path for ordinary objective runs; no default-activated bulk selection. */
+    @Transactional
+    public Map<String, Object> approveObjectiveAgents(Long runId, Collection<Integer> ids) {
+        AssessmentRun run = runRepo.findById(runId)
+                .orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
+        if (run.isEnvironmentReproductionRequired())
+            throw new IllegalArgumentException("复刻任务请在验收后调用 markPostReconstructionModelPlan");
+        if (!"OBJECTIVE_DRIVEN".equalsIgnoreCase(run.getExecutionMode()))
+            throw new IllegalArgumentException("模型批准 Agent 仅适用于 OBJECTIVE_DRIVEN 任务");
+        if ("STOPPED".equals(run.getStatus()) || "ACHIEVED".equalsIgnoreCase(run.getObjectiveStatus()))
+            throw new IllegalStateException("已停止或已达成的任务不能增补 Agent");
+        Map<Integer, AgentTaskExecution> byId = agentTaskRepo.findByRunIdOrderByAgentIdAsc(runId).stream()
+                .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+        LinkedHashSet<Integer> approved = validateObjectiveProposal(run, ids, byId);
+        LinkedHashSet<Integer> explicit = new LinkedHashSet<>(parseDepIds(run.getObjectiveSelectedAgentIdsJson()));
+        for (Integer id : approved) if (id < CustomAgentService.FIRST_CUSTOM_AGENT_ID) explicit.add(id);
+        try {
+            run.setObjectiveSelectedAgentIdsJson(objectMapper.writeValueAsString(explicit));
+        } catch (Exception e) {
+            throw new IllegalStateException("已批准智能体快照失败", e);
+        }
+        activateApprovedAgents(byId, approved);
+        runRepo.save(run);
+        agentTaskRepo.saveAll(byId.values());
+        writeAgentDirectivesFile(run, new ArrayList<>(byId.values()));
+        recomputeDagReadinessAndPhase(run);
+        appendCommanderLog(run, "[模型/操作员批准] 已加入目标规划 Agent " + approved);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("runId", runId);
+        response.put("selectedAgentIds", new ArrayList<>(approved));
+        if (!"PAUSED".equals(run.getStatus())) response.put("advance", advanceObjectiveStep(runId,
+                new ObjectiveStepRequest(objectiveBatchSize(run), false, null)));
+        return response;
+    }
+
+    private LinkedHashSet<Integer> validateObjectiveProposal(AssessmentRun run, Collection<Integer> ids,
+                                                               Map<Integer, AgentTaskExecution> byId) {
+        if (ids == null || ids.isEmpty() || ids.size() > 16)
+            throw new IllegalArgumentException("模型规划必须给出 1 至 16 个明确的后续 Agent 编号");
+        LinkedHashSet<Integer> selected = new LinkedHashSet<>();
+        for (Integer id : ids) {
+            AgentTaskExecution task = id == null ? null : byId.get(id);
+            boolean builtin = id != null && id >= 3 && id <= 65 && (id < 19 || id > 24);
+            boolean custom = id != null && id >= CustomAgentService.FIRST_CUSTOM_AGENT_ID
+                    && task != null && task.getCustomDefinitionId() != null
+                    && task.getPhase() != null
+                    && (task.getPhase().startsWith("P2_") || task.getPhase().startsWith("P4_")
+                        || task.getPhase().startsWith("P5_") || task.getPhase().startsWith("P6_")
+                        || task.getPhase().startsWith("P7_"));
+            if ((!builtin && !custom) || task == null || task.isSafetyLocked()
+                    || Set.of("STOPPED", "REJECTED", "BLOCKED_SAFETY", "COMPLETED").contains(task.getStatus()))
+                throw new IllegalArgumentException("模型候选 Agent #" + id + " 不存在、不适用于后续专项或仍有安全/状态门禁");
+            if (run.isEnvironmentReproductionRequired()
+                    && parseDepIds(run.getEnvironmentReverseAgentIdsJson()).contains(id))
+                throw new IllegalArgumentException("逆向阶段 Agent #" + id + " 不能重复作为复刻后的新专项");
+            selected.add(id);
+        }
+        if (selected.isEmpty()) throw new IllegalArgumentException("模型规划不得为空");
+        for (Integer id : selected) {
+            AgentTaskExecution task = byId.get(id);
+            if (task.getCustomDefinitionId() != null) continue;
+            for (Integer dep : parseDepIds(task.getDependsOnJson())) {
+                if (dep == 1 || isEvidenceBackedCompleted(run, byId.get(dep))) continue;
+                if (!selected.contains(dep))
+                    throw new IllegalArgumentException("Agent #" + id + " 的上游 #" + dep
+                            + " 尚无真实产物，模型方案必须同时列出并先完成该上游");
+            }
+        }
+        return selected;
+    }
+
+    private void activateApprovedAgents(Map<Integer, AgentTaskExecution> byId, Collection<Integer> ids) {
+        for (Integer id : ids) {
+            AgentTaskExecution task = byId.get(id);
+            task.setActivated(true);
+            if ("SKIPPED".equals(task.getStatus())) task.setStatus("PENDING");
+            appendAgentTrace(task, "MODEL_PLAN_APPROVED", "MODEL_PLANNER", "已批准加入当前目标规划，不代表已执行或完成");
+        }
+    }
+
+    private boolean isRequiredEnvironmentTask(AgentTaskExecution task) {
+        return task.getAgentId() == REVERSE_ANALYSIS_AGENT_ID
+                || task.getAgentId() == RECONSTRUCTION_VALIDATION_AGENT_ID
+                || task.getCustomDefinitionId() != null && "P1_REVERSE_ANALYSIS".equals(task.getPhase());
+    }
+
+    /** QA/chain/report nodes are mandatory closure stages, not specialist candidates. */
+    static boolean requiresPostReconstructionModelSelection(AgentTaskExecution task) {
+        if (task == null) return false;
+        int id = task.getAgentId();
+        return (id >= 3 && id <= 65 && (id < 19 || id > 24))
+                || (task.getCustomDefinitionId() != null && task.getPhase() != null
+                    && (task.getPhase().startsWith("P2_") || task.getPhase().startsWith("P4_")
+                        || task.getPhase().startsWith("P5_") || task.getPhase().startsWith("P6_")
+                        || task.getPhase().startsWith("P7_")));
+    }
+
+    private void assertEnvironmentWorkflowAction(AssessmentRun run, AgentTaskExecution task,
+                                                 String action, Boolean activated) {
+        if (!run.isEnvironmentReproductionRequired()) return;
+        if (isRequiredEnvironmentTask(task)
+                && ("SKIP".equals(action) || "UNLOCK_SAFETY".equals(action)
+                    || "TOGGLE_ACTIVATE".equals(action)
+                        && (Boolean.FALSE.equals(activated) || activated == null && task.isActivated()))) {
+            throw new IllegalArgumentException("环境逆向/复刻必经节点不可停用或绕过；可暂停并保留未完成状态");
+        }
+        if (!"DISPATCH".equals(action) && !"COMPLETE".equals(action)) return;
+        if (task.getAgentId() <= 2) return;
+        if (isRequiredEnvironmentTask(task) && "COMPLETE".equals(action)
+                && !"RUNNING".equals(task.getStatus())) {
+            throw new IllegalStateException("环境逆向/复刻节点必须先实际派发并提交产物，不能从待命状态直接完成");
+        }
+        Map<Integer, AgentTaskExecution> byId = agentTaskRepo.findByRunIdOrderByAgentIdAsc(run.getId()).stream()
+                .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+        List<Integer> reverseIds = selectedReverseAgentIds(run, parseSignalsJson(run.getActiveSignalsJson()));
+        boolean reverseTask = task.getAgentId() == REVERSE_ANALYSIS_AGENT_ID
+                || reverseIds.contains(task.getAgentId())
+                || task.getCustomDefinitionId() != null && "P1_REVERSE_ANALYSIS".equals(task.getPhase());
+        if (reverseTask) {
+            if (!isEvidenceBackedCompleted(run, byId.get(2)))
+                throw new IllegalStateException("信息收集 #2 尚未提交真实侦察证据，不能开始环境逆向");
+        } else if (task.getAgentId() == RECONSTRUCTION_VALIDATION_AGENT_ID) {
+            if (!reverseStageComplete(run, byId))
+                throw new IllegalStateException("适用逆向智能体尚未完成真实工件，不能开始隔离环境还原验收");
+        } else if (!environmentReproductionVerified(run, byId)) {
+            throw new IllegalStateException("隔离环境尚未通过独立对照验收，不能派发后续专项 Agent");
+        } else if (!postReconstructionModelPlanReady(run)) {
+            throw new IllegalStateException("复刻后真实模型规划尚未采纳，或复刻清单哈希已变化；不能派发后续专项 Agent");
+        } else if (requiresPostReconstructionModelSelection(task)
+                && !parseDepIds(run.getPostReconstructionModelPlanAgentIdsJson()).contains(task.getAgentId())) {
+            throw new IllegalStateException("Agent #" + task.getAgentId() + " 未纳入已采纳的复刻后模型规划");
+        }
+        if (!declaredDependenciesHaveEvidence(run, task, byId)) {
+            throw new IllegalStateException("Agent #" + task.getAgentId() + " 的声明上游尚未完成真实产物，不能跳过依赖派发或完成");
+        }
+    }
+
     @Transactional
     public AssessmentRun updateObjective(Long runId, UpdateObjectiveRequest req) {
         AssessmentRun run = runRepo.findById(runId)
@@ -1038,6 +1524,12 @@ public class OrchestratorService {
             String st = req.objectiveStatus().trim().toUpperCase();
             if (Set.of("NOT_SET", "IN_PROGRESS", "ACHIEVED", "PAUSED", "STOPPED").contains(st)) {
                 if ("ACHIEVED".equals(st)) {
+                    if (run.isEnvironmentReproductionRequired()) {
+                        Map<Integer, AgentTaskExecution> byId = agentTaskRepo.findByRunIdOrderByAgentIdAsc(runId).stream()
+                                .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+                        if (!environmentReproductionVerified(run, byId) || !postReconstructionModelPlanReady(run))
+                            throw new IllegalStateException("环境复刻验收或绑定当前清单的真实模型规划未完成，不能标记目标达成");
+                    }
                     gatePolicyService.assertObjectiveAchievement(runId);
                 }
                 run.setObjectiveStatus(st);
@@ -1116,6 +1608,10 @@ public class OrchestratorService {
     }
 
     private void validateRunAuthorization(CreateRunRequest req, String engagementMode, String executionMode) {
+        if (Boolean.TRUE.equals(req.environmentReproductionRequired()) && req.agentDirectives() != null
+                && req.agentDirectives().stream().anyMatch(d -> d != null && Boolean.TRUE.equals(d.bypassDependencies()))) {
+            throw new IllegalArgumentException("环境复刻模式不允许初始智能体跳过依赖或阶段门禁");
+        }
         URI target;
         try {
             target = URI.create(req.targetUrl().trim());
@@ -1245,6 +1741,66 @@ public class OrchestratorService {
         }
     }
 
+    private List<Integer> selectedReverseAgentIds(AssessmentRun run, List<String> signals) {
+        if (run.getEnvironmentReverseAgentIdsJson() != null) {
+            return parseDepIds(run.getEnvironmentReverseAgentIdsJson());
+        }
+        // Recon content is untrusted data. Use only bounded lexical classification, never
+        // model instructions embedded in an observation or a later mutable focusHint.
+        StringBuilder facts = new StringBuilder();
+        facts.append(Optional.ofNullable(run.getObjectiveTitle()).orElse("")).append(' ')
+                .append(Optional.ofNullable(run.getObjectiveCriteria()).orElse("")).append(' ')
+                .append(Optional.ofNullable(run.getNotes()).orElse("")).append(' ')
+                .append(String.join(" ", signals));
+        AgentTaskExecution recon = run.getId() == null ? null
+                : agentTaskRepo.findByRunIdAndAgentId(run.getId(), 2).orElse(null);
+        boolean reconBacked = recon != null && "COMPLETED".equals(recon.getStatus())
+                && gatePolicyService.hasAgentCompletionEvidence(run, recon);
+        if (reconBacked) facts.append(' ').append(boundedReconFacts(run));
+        String text = facts.toString().toLowerCase(Locale.ROOT);
+        LinkedHashSet<Integer> result = new LinkedHashSet<>();
+        if (containsAny(text, "android", "安卓", ".apk", " apk ")) result.add(29);
+        if (containsAny(text, "ios", "iphone", "苹果客户端", ".ipa", " ipa ")) result.add(30);
+        if (containsAny(text, "小程序", "miniprogram", "wxapkg")) result.add(65);
+        if (containsAny(text, "源码", "白盒", "source code", "source-to-sink", "whitebox")) result.add(14);
+        if (containsAny(text, "补丁差异", "patch diff", "patchdiff", "补丁逆向")) result.add(17);
+        if (containsAny(text, "linux kernel", "linux内核", "linux 内核")) result.add(48);
+        if (containsAny(text, "windows kernel", "windows内核", "windows 内核")) result.add(49);
+        if (containsAny(text, "uefi", "bios 固件", "uefi固件")) result.add(52);
+        if (containsAny(text, "iot固件", "嵌入式固件", "firmware image", "binwalk")) result.add(54);
+        // A VM or QEMU used for safe reproduction is not a hypervisor-escape target.
+        // #50 is deliberately not auto-selected from ordinary virtualization terms.
+        List<Integer> selected = new ArrayList<>(result);
+        if (reconBacked) {
+            try {
+                run.setEnvironmentReverseAgentIdsJson(objectMapper.writeValueAsString(selected));
+                runRepo.save(run);
+                appendCommanderLog(run, "[环境逆向匹配] 已根据任务目标与侦察真实产物冻结适用专项 Agent " + selected
+                        + "；通用逆向节点 #" + REVERSE_ANALYSIS_AGENT_ID + " 始终执行");
+            } catch (Exception e) {
+                throw new IllegalStateException("环境逆向 Agent 选择快照失败", e);
+            }
+        }
+        return selected;
+    }
+
+    private String boundedReconFacts(AssessmentRun run) {
+        if (run.getWorkspacePath() == null) return "";
+        Path root = Path.of(run.getWorkspacePath()).toAbsolutePath().normalize();
+        StringBuilder result = new StringBuilder();
+        for (String name : List.of("asset-inventory.json", "recon-report.md", "service-inventory.json")) {
+            try {
+                Path file = root.resolve(name).normalize();
+                if (!file.startsWith(root) || Files.isSymbolicLink(file) || !Files.isRegularFile(file)
+                        || !file.toRealPath().startsWith(root.toRealPath())) continue;
+                try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                    result.append(' ').append(new String(input.readNBytes(16_384), StandardCharsets.UTF_8));
+                }
+            } catch (Exception ignored) { /* Missing optional observation cannot authorize a new capability. */ }
+        }
+        return result.toString();
+    }
+
     private ObjectivePlan buildObjectivePlan(AssessmentRun run, List<String> signals, String focusHint) {
         String text = (Optional.ofNullable(run.getObjectiveTitle()).orElse("") + " "
                 + Optional.ofNullable(run.getObjectiveCriteria()).orElse("") + " "
@@ -1308,13 +1864,56 @@ public class OrchestratorService {
             matchedDomains.add("综合应用与API基线核查");
             specialists.addAll(List.of(3, 4, 5, 6, 10, 12, 40));
         }
+        if (run.isEnvironmentReproductionRequired()) {
+            // No heuristic specialist dispatch after reconstruction. Only a real model
+            // response that was explicitly approved may populate this stage.
+            specialists.clear();
+            if ("READY".equals(run.getPostReconstructionModelPlanStatus())) {
+                for (Integer id : parseDepIds(run.getPostReconstructionModelPlanAgentIdsJson())) {
+                    if (id != null && id >= 3 && id <= 65 && (id < 19 || id > 24)) specialists.add(id);
+                }
+                // Replanning must not erase a specialist that was already dispatched.
+                // Keep it in the objective stage until its real evidence is accepted.
+                if (run.getId() != null) {
+                    for (AgentTaskExecution prior : agentTaskRepo.findByRunIdOrderByAgentIdAsc(run.getId())) {
+                        int id = prior.getAgentId();
+                        if (id >= 3 && id <= 65 && (id < 19 || id > 24) && prior.isActivated()
+                                && Set.of("RUNNING", "COMPLETED", "PAUSED").contains(prior.getStatus())) specialists.add(id);
+                    }
+                }
+            }
+        } else {
+            // Model/operator-approved built-ins are a persisted, explicit selection. Do
+            // not infer approval from every registry node activated by default.
+            for (Integer id : parseDepIds(run.getObjectiveSelectedAgentIdsJson())) {
+                if (id != null && id >= 3 && id <= 65 && (id < 19 || id > 24)) specialists.add(id);
+            }
+        }
 
-        List<ObjectiveStage> stages = new ArrayList<>(List.of(
-                new ObjectiveStage(
-                        "阶段1 · 授权边界与资产暴露面梳理",
-                        "优先完成总控初始化与资产/接口测绘，确立目标评估基线",
-                        List.of(1, 2)
-                ),
+        List<Integer> reverseIds = run.isEnvironmentReproductionRequired()
+                ? selectedReverseAgentIds(run, signals) : List.of();
+        // A specialist that already produced reverse-analysis evidence is not counted a
+        // second time as a new execution. Subsequent post-reconstruction planning may
+        // still choose other specialists using the task objective and model proposal.
+        specialists.removeAll(reverseIds);
+
+        List<ObjectiveStage> stages = new ArrayList<>();
+        stages.add(new ObjectiveStage(
+                "阶段1 · 授权边界与资产暴露面梳理",
+                "优先完成总控初始化与资产/接口测绘，确立目标评估基线",
+                List.of(1, 2)));
+        if (run.isEnvironmentReproductionRequired()) {
+            List<Integer> reverseStageIds = new ArrayList<>();
+            reverseStageIds.add(REVERSE_ANALYSIS_AGENT_ID);
+            reverseStageIds.addAll(reverseIds);
+            stages.add(new ObjectiveStage("阶段2 · 题目环境逆向分析",
+                    "先用侦察真实产物驱动适用的逆向智能体，保留版本、来源、哈希与可复刻规格；专项安全锁不得跳过",
+                    reverseStageIds));
+            stages.add(new ObjectiveStage("阶段3 · 隔离环境逐步还原与对照验收",
+                    "独立复刻节点必须提交结构化清单、原环境/复刻环境对照证据及 SHA-256，机械校验通过前不得进入后续专项",
+                    List.of(RECONSTRUCTION_VALIDATION_AGENT_ID)));
+        }
+        stages.addAll(List.of(
                 new ObjectiveStage(
                         "阶段2 · 目标域专项深度核查（" + String.join(" / ", matchedDomains) + "）",
                         "依据评估目标动态匹配并调配相关专项评估智能体，聚焦风险核验与脱敏证据采集",
@@ -1346,10 +1945,22 @@ public class OrchestratorService {
             if (!customIds.isEmpty()) {
                 List<AgentTaskExecution> selectedCustom = agentTaskRepo.findByRunIdOrderByAgentIdAsc(run.getId()).stream()
                         .filter(t -> customIds.contains(t.getAgentId())).toList();
+                List<Integer> reverseCustomIds = run.isEnvironmentReproductionRequired()
+                        ? selectedCustom.stream().filter(t -> "P1_REVERSE_ANALYSIS".equals(t.getPhase()))
+                            .map(AgentTaskExecution::getAgentId).toList()
+                        : List.of();
+                if (!reverseCustomIds.isEmpty()) {
+                    ObjectiveStage reverse = stages.get(1);
+                    List<Integer> expanded = new ArrayList<>(reverse.agentIds());
+                    expanded.addAll(reverseCustomIds);
+                    stages.set(1, new ObjectiveStage(reverse.name(), reverse.rationale(), expanded));
+                }
+                List<Integer> laterCustomIds = customIds.stream().filter(id -> !reverseCustomIds.contains(id)).toList();
                 Set<Integer> basePlanned = stages.stream().flatMap(s -> s.agentIds().stream()).collect(Collectors.toSet());
                 LinkedHashSet<Integer> extraUpstream = new LinkedHashSet<>();
-                int customInsertAt = 2; // after domain specialists by default, before QA/report
+                int customInsertAt = run.isEnvironmentReproductionRequired() ? 4 : 2;
                 for (AgentTaskExecution task : selectedCustom) {
+                    if (reverseCustomIds.contains(task.getAgentId())) continue;
                     for (Integer dep : parseDepIds(task.getDependsOnJson())) {
                         if (dep == 24) throw new IllegalArgumentException("目标驱动模式下自定义智能体不能依赖最终报告 #24；请改用手动/波次模式或调整依赖");
                         if (dep < CustomAgentService.FIRST_CUSTOM_AGENT_ID) {
@@ -1364,8 +1975,8 @@ public class OrchestratorService {
                     stages.add(customInsertAt++, new ObjectiveStage("自定义智能体补充上游",
                             "先完成已选自定义智能体所需的额外上游节点", new ArrayList<>(extraUpstream)));
                 }
-                stages.add(customInsertAt, new ObjectiveStage("自定义智能体目标核查",
-                        "执行已选自定义智能体定义和任务指令，真实结果仍须经独立证据门禁核验", customIds));
+                if (!laterCustomIds.isEmpty()) stages.add(customInsertAt, new ObjectiveStage("自定义智能体目标核查",
+                        "执行已选自定义智能体定义和任务指令，真实结果仍须经独立证据门禁核验", laterCustomIds));
             }
         }
 
@@ -1438,6 +2049,13 @@ public class OrchestratorService {
                 .orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
         AgentTaskExecution task = agentTaskRepo.findByRunIdAndAgentId(runId, agentId)
                 .orElseThrow(() -> new IllegalArgumentException("Agent task not found: " + agentId));
+        if (run.isEnvironmentReproductionRequired() && Boolean.TRUE.equals(req.bypassDependencies()))
+            throw new IllegalArgumentException("环境复刻模式不允许跳过智能体依赖或复刻验收门禁");
+        if (run.isEnvironmentReproductionRequired()
+                && isRequiredEnvironmentTask(task)
+                && (Boolean.FALSE.equals(req.activated()) || Boolean.TRUE.equals(req.bypassDependencies()))) {
+            throw new IllegalArgumentException("环境逆向/复刻必经节点不可停用或跳过依赖");
+        }
 
         if (req.customTaskPrompt() != null) {
             task.setCustomTaskPrompt(req.customTaskPrompt().isBlank() ? null : req.customTaskPrompt().trim());
@@ -1558,6 +2176,9 @@ public class OrchestratorService {
 
         String action = req.action() == null ? "" : req.action().toUpperCase();
         Instant now = Instant.now();
+        if (run.isEnvironmentReproductionRequired() && Boolean.TRUE.equals(req.bypassDependencies()))
+            throw new IllegalArgumentException("环境复刻模式不允许跳过智能体依赖或复刻验收门禁");
+        assertEnvironmentWorkflowAction(run, task, action, req.activated());
 
         // Allow inline task directive overrides alongside any action
         if (req.customTaskPrompt() != null && !req.customTaskPrompt().isBlank()) {
@@ -1702,6 +2323,11 @@ public class OrchestratorService {
                             + ") 尚未解锁，不能标记完成");
                 }
                 gatePolicyService.assertAgentCompletionEvidence(run, task);
+                if (agentId == RECONSTRUCTION_VALIDATION_AGENT_ID) {
+                    EnvironmentReproductionEvidence.Validation validation =
+                            EnvironmentReproductionEvidence.validate(run, objectMapper);
+                    if (!validation.accepted()) throw new IllegalStateException("隔离环境复刻验收未通过：" + validation.reason());
+                }
                 task.setStatus("COMPLETED");
                 if (task.getStartedAt() == null) task.setStartedAt(now.minusSeconds(120));
                 task.setFinishedAt(now);
@@ -1799,6 +2425,9 @@ public class OrchestratorService {
     public Map<String, Object> advanceNextWave(Long runId) {
         AssessmentRun run = runRepo.findById(runId)
                 .orElseThrow(() -> new IllegalArgumentException("Run not found: " + runId));
+        if (run.isEnvironmentReproductionRequired()) {
+            throw new IllegalStateException("环境复刻任务只能按 OBJECTIVE_DRIVEN 的侦察→逆向→复刻验收阶段推进，不能使用波次调度");
+        }
         if ("PAUSED".equals(run.getStatus()) || "STOPPED".equals(run.getStatus())) {
             throw new IllegalStateException("当前任务已处于「" + ("PAUSED".equals(run.getStatus()) ? "已暂停" : "已停止")
                     + "」状态，已停止自动推进。请先点击「恢复执行」或单独派发指定智能体。");
@@ -1861,13 +2490,42 @@ public class OrchestratorService {
         Set<Integer> evidenceBackedCompletions = tasks.stream()
                 .filter(t -> "COMPLETED".equals(t.getStatus()))
                 .filter(t -> !t.isSafetyLocked())
-                .filter(t -> gatePolicyService.hasAgentCompletionEvidence(run, t))
+                .filter(t -> hasAcceptedCompletionEvidence(run, t))
                 .map(AgentTaskExecution::getAgentId)
                 .collect(Collectors.toSet());
+
+        List<Integer> reverseIds = run.isEnvironmentReproductionRequired()
+                ? selectedReverseAgentIds(run, parseSignalsJson(run.getActiveSignalsJson())) : List.of();
+        boolean reverseComplete = !run.isEnvironmentReproductionRequired() || reverseStageComplete(run, byId);
+        boolean reproductionComplete = !run.isEnvironmentReproductionRequired()
+                || environmentReproductionVerified(run, byId);
+        boolean postPlanReady = !run.isEnvironmentReproductionRequired() || postReconstructionModelPlanReady(run);
+        List<Integer> postPlanIds = parseDepIds(run.getPostReconstructionModelPlanAgentIdsJson());
 
         boolean changed = false;
         for (AgentTaskExecution t : tasks) {
             if (!t.isActivated()) continue;
+            if (run.isEnvironmentReproductionRequired()
+                    && !"COMPLETED".equals(t.getStatus()) && !"RUNNING".equals(t.getStatus())) {
+                boolean reverseTask = t.getAgentId() == REVERSE_ANALYSIS_AGENT_ID
+                        || reverseIds.contains(t.getAgentId())
+                        || t.getCustomDefinitionId() != null && "P1_REVERSE_ANALYSIS".equals(t.getPhase());
+                boolean canBecomeReady = t.getAgentId() <= 2
+                        || reverseTask && evidenceBackedCompletions.contains(2)
+                        || t.getAgentId() == RECONSTRUCTION_VALIDATION_AGENT_ID && reverseComplete
+                        || !reverseTask && t.getAgentId() != RECONSTRUCTION_VALIDATION_AGENT_ID
+                            && reproductionComplete && postPlanReady
+                            && (t.getAgentId() >= CustomAgentService.FIRST_CUSTOM_AGENT_ID
+                                || t.getAgentId() >= 19 && t.getAgentId() <= 24
+                                || postPlanIds.contains(t.getAgentId()));
+                if (!canBecomeReady) {
+                    if ("READY".equals(t.getStatus())) {
+                        t.setStatus("PENDING");
+                        changed = true;
+                    }
+                    continue;
+                }
+            }
             if (t.getCustomDefinitionId() != null && "READY".equals(t.getStatus())
                     && !customDependenciesSatisfied(run, t, byId)) {
                 t.setStatus("PENDING");
@@ -1916,7 +2574,7 @@ public class OrchestratorService {
             agentTaskRepo.saveAll(tasks);
         }
 
-        String phase = computeRunPhase(tasks, evidenceBackedCompletions);
+        String phase = computeRunPhase(run, tasks, evidenceBackedCompletions);
         run.setCurrentPhase(phase);
 
         // Respect explicit PAUSED / STOPPED states so user can always halt execution
@@ -1933,8 +2591,10 @@ public class OrchestratorService {
                     || allActivatedCompleted) {
                 boolean objectiveGated = "OBJECTIVE_DRIVEN".equalsIgnoreCase(run.getExecutionMode())
                         || "AUTHORIZED_RED_TEAM".equalsIgnoreCase(run.getEngagementMode());
-                boolean gatePass = !objectiveGated
-                        || Boolean.TRUE.equals(gatePolicyService.evaluate(run.getId()).get("overallPass"));
+                boolean gatePass = (!objectiveGated
+                        || Boolean.TRUE.equals(gatePolicyService.evaluate(run.getId()).get("overallPass")))
+                        && (!run.isEnvironmentReproductionRequired()
+                            || reproductionComplete && postPlanReady);
                 if (gatePass) {
                     run.setStatus("COMPLETED");
                     if (run.getCompletedAt() == null) run.setCompletedAt(Instant.now());
@@ -2040,9 +2700,15 @@ public class OrchestratorService {
         return s.length() <= max ? s : s.substring(0, max) + "...";
     }
 
-    private String computeRunPhase(List<AgentTaskExecution> tasks, Set<Integer> evidenceBackedCompletions) {
+    private String computeRunPhase(AssessmentRun run, List<AgentTaskExecution> tasks,
+                                   Set<Integer> evidenceBackedCompletions) {
         Map<Integer, AgentTaskExecution> byId = tasks.stream()
                 .collect(Collectors.toMap(AgentTaskExecution::getAgentId, t -> t));
+        if (run.isEnvironmentReproductionRequired() && evidenceBackedCompletions.contains(2)) {
+            if (!reverseStageComplete(run, byId)) return "P1_REVERSE_ANALYSIS";
+            if (!environmentReproductionVerified(run, byId)) return "P1_REPRO_VALIDATION";
+            if (!postReconstructionModelPlanReady(run)) return "P1_MODEL_PLANNING";
+        }
         if (isEvidenceBackedCompleted(byId.get(24), evidenceBackedCompletions) || isRunningOrReady(byId.get(24))) return "P9_REPORT";
         if (isRunningOrReady(byId.get(23)) || isEvidenceBackedCompleted(byId.get(23), evidenceBackedCompletions)) return "P8_CHAIN_QA";
         if (isAnyRunningOrEvidenceBackedCompleted(byId, List.of(21, 22), evidenceBackedCompletions)) return "P8_QA";

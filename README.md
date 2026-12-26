@@ -21,7 +21,7 @@ cd canjian-multi-agent-security-platform
 
 - 本仓库包含前端、后端、控制面、证据门禁、客户端 Agent 以及模型连续性 API。
 - 65 Agent 注册表、交接拓扑、JSON Schema、知识资料和 Python Verifier 随仓库的独立 `pentest-skill/` 目录发布；已排除历史 sample-run、生成报告和本机缓存。可用 `CANJIAN_SKILL_ROOT` 指向另外受信版本。
-- 本仓库**不内置真实大模型推理 Worker**。外部模型适配器必须读取续跑信封，并调用 heartbeat/disconnect API 回传真实进度。
+- 平台可使用已配置模型进行无工具任务对话与 Agent 规划，但**不内置执行 65 个专业 Agent 的大模型推理 Worker**。外部执行端必须读取续跑信封，并调用 heartbeat/disconnect API 回传真实进度。
 - Agent 变为 `RUNNING` 仅表示已派发；只有真实工作区工件、完整复现包、独立 QA 和机械门禁通过，才能视为完成。
 
 ## 核心能力
@@ -29,10 +29,11 @@ cd canjian-multi-agent-security-platform
 ### 可扩展的技能资料、智能体与 C2 操作台
 
 - 管理员可在“技能知识合规”中新增、编辑、恢复知识文档和地区合规资料；内容持久化至平台数据库，重启后保留。`pentest-skill` 原件及 Verifier/Schema 不被在线编辑器改写，知识内容不能自行放宽授权门禁。
-- 管理员可在“智能体编排台”定义自定义智能体、阶段、依赖、指令和可选的自定义知识引用；发起任务时可选择，定义会快照到任务 DAG 与模型续跑上下文。平台不内置模型 Worker，派发不等于模型已经执行。
+- 管理员可在“智能体编排台”定义自定义智能体、阶段、依赖、指令和可选的自定义知识引用；发起任务时可选择，定义会快照到任务 DAG 与模型续跑上下文。平台不内置专业 Agent 的模型执行 Worker，派发不等于模型已经执行。
+- 发起任务前可用自然语言与已配置模型讨论目标、阶段和候选 Agent；任务运行中可继续对话、追加已保存的自定义 Agent。题目/靶场任务可开启“环境复刻”门禁：Recon 后先完成适用逆向分析与来源/复刻证据对照，再让模型根据已验收环境建议后续 Agent。模型不可用时明确报错，不生成假回复或假执行。
 - “C2 操作台”按任务展示受控队列和节点命令的交互及审计记录；上传的插件是经校验的声明式动作清单，不会在管理平台上执行上传代码。实际节点命令仍受任务模式、授权范围、门禁和绑定限制。
 
-具体操作和限制见 [扩展功能与 C2 操作指南](docs/EXTENSIBILITY_AND_C2.md)。
+具体操作和限制见 [扩展功能与 C2 操作指南](docs/EXTENSIBILITY_AND_C2.md)及[自然语言任务与环境复刻指南](docs/NATURAL_MISSION_AND_RECONSTRUCTION.md)。
 
 - Vue 3 管理界面、Spring Boot API、H2 元数据存储和每任务 Shared Store。
 - 7 种评估模式、3 种调度模式和 3 种门禁策略。
@@ -125,7 +126,10 @@ bash scripts/start-linux.sh
 flowchart TD
     A["登录并创建书面授权任务"] --> B["Commander 初始化范围、预算和 DAG"]
     B --> C["Recon 建立事实层与资产清单"]
-    C --> D["按目标和 Signals 激活专项 Agent"]
+    C --> C1{"是否要求题目环境复刻？"}
+    C1 -- "是" --> C2["适用逆向 Agent、逐步还原与证据验收"]
+    C1 -- "否" --> D["按目标和 Signals 激活专项 Agent"]
+    C2 --> D
     D --> E["提交真实工件与完整复现包"]
     E --> F["攻击路径建模与最小影响验证"]
     F --> G["独立 QA 与机械 Verifier"]
@@ -158,6 +162,7 @@ flowchart TD
 - [快速开始](docs/QUICKSTART.md)
 - [客户使用指南](docs/USER_GUIDE.md)
 - [自定义技能资料、智能体与 C2 操作指南](docs/EXTENSIBILITY_AND_C2.md)
+- [自然语言任务、运行中增补 Agent 与题目环境复刻](docs/NATURAL_MISSION_AND_RECONSTRUCTION.md)
 - [系统架构](docs/ARCHITECTURE.md)
 - [渗透评估流程](docs/PENTEST_WORKFLOW.md)
 - [65 Agent 协作与交接](docs/AGENT_COLLABORATION.md)

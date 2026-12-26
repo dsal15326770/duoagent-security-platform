@@ -40,6 +40,8 @@ export interface AssessmentRun {
   objectiveStatus?: 'NOT_SET' | 'IN_PROGRESS' | 'ACHIEVED' | 'PAUSED' | 'STOPPED' | string | null
   objectiveProgress?: number | null
   objectivePlanJson?: string | null
+  environmentReproductionRequired?: boolean
+  environmentReverseAgentIdsJson?: string | null
   stopReason?: string | null
   pausedAt?: string | null
   stoppedAt?: string | null

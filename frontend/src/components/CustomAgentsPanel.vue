@@ -17,7 +17,7 @@ const dependencyText = ref('')
 const form = ref<CustomAgentInput>(blank())
 
 const phases = [
-  ['P1_RECON', '资产侦察'], ['P2_SPECIALIST_VALIDATION', '专项核查'],
+  ['P1_RECON', '资产侦察'], ['P1_REVERSE_ANALYSIS', '题目环境逆向分析'], ['P2_SPECIALIST_VALIDATION', '专项核查'],
   ['P4_FOOTHOLD_RECON', '路径侦察'], ['P5_HOST_PATHS', '主机路径'],
   ['P6_IDENTITY_PATHS', '身份路径'], ['P7_PATH_MODEL', '路径建模'],
   ['P7_PATH_VALIDATE', '路径验证'], ['P8_QA', '独立复核'],

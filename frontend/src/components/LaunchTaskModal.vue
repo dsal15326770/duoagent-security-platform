@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Cpu, Lock, Network, Plug, Rocket, ShieldCheck, SlidersHorizontal, Target, Wifi, Wrench, X } from 'lucide-vue-next'
+import { Cpu, Lock, MessageSquareText, Network, Plug, Rocket, Send, ShieldCheck, SlidersHorizontal, Target, Wifi, Wrench, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import { customAgentsApi, type CustomAgentDefinition } from '@/api/customAgents'
+import { missionDialogueApi, type MissionPlanResponse } from '@/api/missionDialogue'
 import { usePlatformStore } from '@/stores/platform'
 import type { AgentSpec, ConnectivityTestResult } from '@/types'
 import { AGENT_NAME_ZH, agentNameZh, connectivityStatusZh, modelProviderZh, teamZh } from '@/utils/zhMap'
@@ -20,6 +21,25 @@ const submitting = ref(false)
 const testingProxy = ref(false)
 const proxyTestRes = ref<ConnectivityTestResult | null>(null)
 const errorMsg = ref('')
+const planningDraft = ref('')
+const planningBusy = ref(false)
+const planningError = ref('')
+const planningTurns = ref<{ role: 'USER' | 'ASSISTANT'; content: string; modelUsed?: string | null }[]>([])
+const planningResult = ref<MissionPlanResponse | null>(null)
+const planningContext = ref('')
+const lastSuccessfulPlanId = ref<string | null>(null)
+
+function currentPlanningContext(): string {
+  return JSON.stringify([
+    form.value.modelConfigId,
+    form.value.targetUrl.trim(),
+    form.value.authorizedScope.trim(),
+    form.value.authorizationRef.trim(),
+    form.value.environmentReproductionRequired,
+    form.value.selectedAgentIds.filter((id) => id >= 1001).sort((a, b) => a - b)
+  ])
+}
+const planningContextIsCurrent = computed(() => planningContext.value === currentPlanningContext())
 
 // 所有 65 个智能体元数据
 const allAgentSpecs = ref<AgentSpec[]>([])
@@ -266,6 +286,7 @@ const form = ref({
   launchMode: 'manual' as 'manual' | 'objective-driven' | 'dispatch-selected' | 'auto-first-wave',
   objectiveTitle: '',
   objectiveCriteria: '',
+  environmentReproductionRequired: false,
   autoGenerateLedger: false,
   ledgerEndpoints: '',
   ledgerVulnClasses: '',
@@ -317,6 +338,10 @@ function onEngagementModeChange() {
   if (!form.value.objectiveCriteria.trim()) {
     form.value.objectiveCriteria = '1. 仅在授权范围和时间窗内执行；2. 每个问题必须包含完整脱敏 Payload、请求响应、预期与实际结果及清理步骤；3. Agent 真实产物、独立 QA 与最终交付门禁全部通过后才可标记目标达成。'
   }
+}
+
+function onReproductionChange() {
+  if (form.value.environmentReproductionRequired) form.value.launchMode = 'objective-driven'
 }
 
 const selectedIdSet = computed(() => new Set(form.value.selectedAgentIds))
@@ -459,6 +484,75 @@ function toggleMcpServer(id: number) {
   form.value.mcpServerIds = Array.from(s)
 }
 
+async function askModelToPlan() {
+  const message = planningDraft.value.trim()
+  const selectedCustomIds = customAgentSpecs.value.filter((agent) => form.value.selectedAgentIds.includes(agent.agentId)).map((agent) => agent.agentId)
+  if (!message) { planningError.value = '请先输入希望模型展开的任务。'; return }
+  if (!form.value.modelConfigId) { planningError.value = '请先在上方选择可用的大模型配置。'; return }
+  if (!form.value.targetUrl.trim() || !form.value.authorizedScope.trim()) {
+    planningError.value = '请先填写已授权目标网址与范围，再发送给模型。'
+    return
+  }
+  if (!form.value.authorizationConfirmed) {
+    planningError.value = '请先确认已取得书面授权；模型不会替代授权确认。'
+    return
+  }
+  if (selectedCustomIds.length > 55) {
+    planningError.value = '模型规划候选上限为 120 个（内置 65 + 自定义最多 55）；请先缩小下方已勾选自定义智能体范围。'
+    return
+  }
+  planningBusy.value = true
+  planningError.value = ''
+  try {
+    const result = await missionDialogueApi.plan({
+      modelConfigId: form.value.modelConfigId,
+      message,
+      targetUrl: form.value.targetUrl.trim(),
+      authorizedScope: form.value.authorizedScope.trim(),
+      authorizationRef: form.value.authorizationRef.trim(),
+      candidateAgentIds: [...ALL_65_IDS, ...selectedCustomIds],
+      priorPlanId: planningContextIsCurrent.value && lastSuccessfulPlanId.value ? lastSuccessfulPlanId.value : undefined
+    })
+    planningTurns.value.push({ role: 'USER', content: message })
+    planningResult.value = result
+    if (result.modelStatus === 'RESPONDED' && result.reply?.trim()) {
+      planningContext.value = currentPlanningContext()
+      if (result.planId) lastSuccessfulPlanId.value = result.planId
+      planningTurns.value.push({ role: 'ASSISTANT', content: result.reply, modelUsed: result.modelUsed })
+      if (!form.value.objectiveTitle.trim()) form.value.objectiveTitle = message.slice(0, 300)
+      if (!form.value.initialTaskPrompt.trim()) form.value.initialTaskPrompt = message
+      form.value.launchMode = 'objective-driven'
+      planningDraft.value = ''
+    }
+  } catch (e: any) {
+    planningError.value = e?.response?.data?.error || e?.message || '模型规划请求失败；没有收到模型回复。'
+  } finally {
+    planningBusy.value = false
+  }
+}
+
+function applyModelSuggestion() {
+  if (planningResult.value?.modelStatus !== 'RESPONDED' || !planningContextIsCurrent.value) return
+  const validIds = new Set<number>([...ALL_65_IDS, ...customAgentSpecs.value.map((agent) => agent.agentId)])
+  const suggested = (planningResult.value.suggestedAgentIds || []).filter((id) => validIds.has(id))
+  if (!suggested.length) return
+  const selected = new Set<number>([1, 2, ...suggested])
+  for (const agent of customAgentSpecs.value) {
+    if (selected.has(agent.agentId)) agent.dependsOnIds.forEach((id) => selected.add(id))
+  }
+  form.value.selectedAgentIds = [...selected].sort((a, b) => a - b)
+  form.value.launchMode = 'objective-driven'
+  planningContext.value = currentPlanningContext()
+}
+
+function discardPlanningResult() {
+  planningResult.value = null
+  planningContext.value = ''
+  lastSuccessfulPlanId.value = null
+  planningTurns.value = []
+  planningError.value = ''
+}
+
 function ledgerLines(value: string): string[] {
   return [...new Set(value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
 }
@@ -504,6 +598,18 @@ async function testChosenProxy() {
 }
 
 async function launchTask() {
+  if ((form.value.environmentReproductionRequired || lastSuccessfulPlanId.value) && !form.value.authorizationConfirmed) {
+    errorMsg.value = '题目环境复刻或模型规划任务必须先确认书面授权、目标范围与停止条件。'
+    return
+  }
+  if (lastSuccessfulPlanId.value && !planningContextIsCurrent.value) {
+    errorMsg.value = '模型规划后目标、授权范围或模型配置已变化；请重新规划，或丢弃旧建议后手动创建。'
+    return
+  }
+  if (planningResult.value?.modelStatus === 'RESPONDED' && !planningResult.value.planId) {
+    errorMsg.value = '模型回复缺少服务端可验证的计划编号，不能接续到新任务；请重新规划或丢弃旧建议。'
+    return
+  }
   if (!form.value.name.trim() || !form.value.targetUrl.trim()) {
     errorMsg.value = '请填写任务名称和已授权的目标网址'
     return
@@ -527,6 +633,14 @@ async function launchTask() {
   }
   if (form.value.launchMode === 'objective-driven' && !form.value.objectiveTitle.trim()) {
     errorMsg.value = '在「授权目标驱动模式」下，请填写清晰的评估目标（或点击下方目标预设一键填入）'
+    return
+  }
+  if (form.value.environmentReproductionRequired && form.value.launchMode !== 'objective-driven') {
+    errorMsg.value = '题目环境复刻流程必须使用目标驱动模式，先完成信息收集、逆向产物与复刻验收。'
+    return
+  }
+  if (form.value.environmentReproductionRequired && !form.value.objectiveCriteria.trim()) {
+    errorMsg.value = '题目环境复刻流程请填写真实、可核验的环境还原与后续任务验收标准。'
     return
   }
   if (isAuthorizedRedTeam.value) {
@@ -593,13 +707,13 @@ async function launchTask() {
 
     const run = await api.createRun({
       name: form.value.name,
-      targetUrl: form.value.targetUrl,
+      targetUrl: form.value.targetUrl.trim(),
       targetIp: form.value.targetIp,
       regionKey: form.value.regionKey,
       complianceJurisdiction: form.value.complianceJurisdiction,
       ciiTarget: form.value.ciiTarget,
-      authorizationRef: form.value.authorizationRef,
-      authorizedScope: form.value.authorizedScope,
+      authorizationRef: form.value.authorizationRef.trim(),
+      authorizedScope: form.value.authorizedScope.trim(),
       activeSignals: deriveActiveSignals(),
       selectedAgentIds: form.value.selectedAgentIds,
       authorizeSpecialAgents: form.value.authorizeSpecialAgents,
@@ -629,8 +743,18 @@ async function launchTask() {
             : 'MANUAL',
       objectiveTitle: form.value.objectiveTitle.trim() || null,
       objectiveCriteria: form.value.objectiveCriteria.trim() || null,
+      environmentReproductionRequired: form.value.environmentReproductionRequired,
       agentDirectives
     })
+
+    if (lastSuccessfulPlanId.value && planningContextIsCurrent.value) {
+      try {
+        await missionDialogueApi.importPrelaunchPlan(run.id, lastSuccessfulPlanId.value)
+      } catch (e: any) {
+        const reason = e?.response?.data?.error || e?.message || '未能导入发起前规划'
+        sessionStorage.setItem(`canjian-run-notice-${run.id}`, `任务已创建，但发起前对话未能导入：${reason}。请在对话页重新发送。`)
+      }
+    }
 
     if (form.value.autoGenerateLedger) {
       await api.generateLedgerCells(run.id, {
@@ -986,6 +1110,49 @@ async function launchTask() {
           <textarea class="textarea mono" rows="2" v-model="form.authorizedScope" placeholder="请输入书面授权中的真实主机范围，不会自动填入示例"></textarea>
         </div>
 
+        <section class="mission-planning-box" aria-label="自然语言任务规划对话">
+          <div class="mission-planning-head">
+            <div>
+              <strong><MessageSquareText :size="15" /> 用自然语言告诉大模型要展开什么任务</strong>
+              <p>先让已配置的大模型分析目标、建议智能体；您确认建议及授权范围后再创建任务。这里不会执行测试或自动扩大范围。</p>
+            </div>
+            <span class="pill pill-cyan">发起前规划</span>
+          </div>
+          <label v-if="!isAuthorizedRedTeam && selectedCustomCount === 0" class="planning-confirm">
+            <input type="checkbox" v-model="form.authorizationConfirmed" /> 我确认已取得本目标的书面授权，范围与停止条件明确
+          </label>
+          <div v-if="planningTurns.length" class="planning-history">
+            <div v-for="(turn, index) in planningTurns" :key="index" class="planning-turn" :class="turn.role.toLowerCase()">
+              <div class="planning-role">{{ turn.role === 'USER' ? '您' : `大模型${turn.modelUsed ? ` · ${turn.modelUsed}` : ''}` }}</div>
+              <div class="planning-text">{{ turn.content }}</div>
+            </div>
+          </div>
+          <textarea class="textarea" v-model="planningDraft" rows="3" maxlength="4000"
+            placeholder="描述授权目标、已有资料、希望先做的信息收集，以及是否需要在题目环境中还原/复刻服务与依赖。"></textarea>
+          <div class="planning-send-row">
+            <span>当前模型：{{ selectedModelObj?.name || '未选择' }}；候选池包含内置 #1~#65 与下方已勾选的自定义智能体，专项节点仍受门禁限制。</span>
+            <button type="button" class="btn btn-sm btn-emerald" :disabled="planningBusy" @click="askModelToPlan"><Send :size="13" /> {{ planningBusy ? '模型分析中…' : '发送并获取模型建议' }}</button>
+          </div>
+          <div v-if="planningError" class="planning-error">{{ planningError }}</div>
+          <div v-if="planningResult" class="planning-result">
+            <b :class="planningResult.modelStatus === 'RESPONDED' ? 'ok' : 'failed'">{{ planningResult.modelStatus === 'RESPONDED' ? '已收到真实模型回复' : `模型未回复：${planningResult.modelStatus}` }}</b>
+            <span v-if="planningResult.stage">· {{ planningResult.stage }}</span>
+            <div v-for="(warning, index) in planningResult.warnings || []" :key="index" class="planning-warning">{{ warning }}</div>
+            <div v-if="planningResult.modelStatus === 'RESPONDED' && planningResult.suggestedAgentIds?.length" class="planning-suggestions">
+              <span>建议智能体：{{ planningResult.suggestedAgentIds.map((id) => `#${id}`).join('、') }}</span>
+              <button type="button" class="btn btn-sm" :disabled="!planningContextIsCurrent" @click="applyModelSuggestion">采纳建议到下方候选清单</button>
+            </div>
+            <div v-if="!planningContextIsCurrent && planningResult.modelStatus === 'RESPONDED'" class="planning-warning">目标、范围、授权编号或模型配置已变化；这轮建议不能直接采纳或接续到新任务。</div>
+            <div v-if="lastSuccessfulPlanId && planningResult.modelStatus !== 'RESPONDED'" class="planning-warning">本轮模型未回复；之前真实成功的规划链仍可在授权范围不变时导入新任务。</div>
+            <button v-if="lastSuccessfulPlanId" type="button" class="btn btn-sm" @click="discardPlanningResult">丢弃已保存的模型规划，改为手动创建</button>
+          </div>
+          <label class="planning-reproduction">
+            <input type="checkbox" v-model="form.environmentReproductionRequired" @change="onReproductionChange" />
+            <span><b>题目/靶场环境复刻流程</b>：信息收集后先由逆向相关智能体还原服务、依赖与关键行为；后端自动加入 #900 逆向与 #901 独立复刻验收节点，只有真实产物和对照证据通过验收，才进入后续专项测试。此模式必须使用目标驱动编排。</span>
+          </label>
+          <p class="planning-footnote">该对话仅为发起前规划，关闭窗口不会保存；创建后的持久化对话请在任务详情“与模型对话 / 增补智能体”中继续。模型建议不等于任务执行或完成。</p>
+        </section>
+
         <!-- ==================== 65 智能体全量选择区（#1 ~ #65 无遗漏） ==================== -->
         <div class="agents-picker-box">
           <div class="picker-head">
@@ -1137,13 +1304,13 @@ async function launchTask() {
               任务编排模式与授权目标设定（支持「授权目标驱动」按目标动态灵活调配 #1~#65 智能体）
             </div>
             <div class="proxy-mode-tabs" style="max-width:520px;width:100%">
-              <button type="button" class="pm-btn" :class="{ active: form.launchMode === 'manual' }" @click="form.launchMode = 'manual'">
+              <button type="button" class="pm-btn" :class="{ active: form.launchMode === 'manual' }" :disabled="form.environmentReproductionRequired" @click="form.launchMode = 'manual'">
                 灵活手动控制
               </button>
               <button type="button" class="pm-btn obj" :class="{ active: form.launchMode === 'objective-driven' }" @click="form.launchMode = 'objective-driven'">
                 授权目标驱动模式
               </button>
-              <button type="button" class="pm-btn" :class="{ active: form.launchMode === 'auto-first-wave' }" @click="form.launchMode = 'auto-first-wave'">
+              <button type="button" class="pm-btn" :class="{ active: form.launchMode === 'auto-first-wave' }" :disabled="form.environmentReproductionRequired" @click="form.launchMode = 'auto-first-wave'">
                 波次辅助推进
               </button>
             </div>
@@ -1171,7 +1338,7 @@ async function launchTask() {
               />
             </div>
             <div class="field">
-              <label>目标达成判定标准 / 验收里程碑</label>
+              <label>目标达成判定标准 / 验收里程碑{{ form.environmentReproductionRequired ? ' *（含环境复刻验收）' : '' }}</label>
               <textarea
                 class="textarea"
                 rows="2"
@@ -1189,10 +1356,10 @@ async function launchTask() {
           <div class="field">
             <label>启动调度模式（运行期间随时可一键暂停 / 恢复 / 停止）</label>
             <select class="select" v-model="form.launchMode">
-              <option value="manual">灵活手动控制（创建后保持待命，自由挑选任意智能体单独启停）</option>
+              <option value="manual" :disabled="form.environmentReproductionRequired">灵活手动控制（创建后保持待命，自由挑选任意智能体单独启停）</option>
               <option value="objective-driven">授权目标驱动模式（给定评估目标，自动灵活匹配并分步调配智能体）</option>
-              <option value="dispatch-selected">创建并仅启动已勾选智能体（随时可暂停/停止单个或全部）</option>
-              <option value="auto-first-wave">按波次推进首波侦察（随时可一键暂停/停止）</option>
+              <option value="dispatch-selected" :disabled="form.environmentReproductionRequired">创建并仅启动已勾选智能体（随时可暂停/停止单个或全部）</option>
+              <option value="auto-first-wave" :disabled="form.environmentReproductionRequired">按波次推进首波侦察（随时可一键暂停/停止）</option>
             </select>
           </div>
           <div class="field" style="justify-content:flex-end">
@@ -1247,6 +1414,24 @@ async function launchTask() {
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field label { font-size: 12px; color: var(--text-secondary); }
+.mission-planning-box { border: 1px solid rgba(56, 189, 248, .35); background: rgba(56, 189, 248, .05); border-radius: 10px; padding: 13px; display: flex; flex-direction: column; gap: 9px; }
+.mission-planning-head, .planning-send-row, .planning-suggestions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mission-planning-head strong { display: flex; align-items: center; gap: 7px; color: var(--text-primary); font-size: 13px; }
+.mission-planning-head p, .planning-footnote { margin: 4px 0 0; color: var(--text-muted); font-size: 11.5px; line-height: 1.5; }
+.planning-confirm, .planning-reproduction { display: flex; align-items: flex-start; gap: 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.planning-confirm input, .planning-reproduction input { flex: none; margin-top: 3px; }
+.planning-history { max-height: 240px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px; }
+.planning-turn { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 12px; }
+.planning-turn.user { margin-left: 10%; background: rgba(56, 189, 248, .08); }
+.planning-turn.assistant { margin-right: 10%; background: rgba(16, 185, 129, .08); }
+.planning-role { color: var(--text-muted); font-size: 11px; font-weight: 700; margin-bottom: 4px; }
+.planning-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.planning-send-row span { color: var(--text-muted); font-size: 11.5px; }
+.planning-error, .planning-warning { color: #fbbf24; font-size: 12px; }
+.planning-result { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 10px; font-size: 12px; }
+.planning-result .ok { color: #34d399; } .planning-result .failed { color: #f87171; }
+.planning-suggestions { margin-top: 8px; color: var(--accent-cyan); }
+.planning-reproduction { padding-top: 8px; border-top: 1px solid var(--border-subtle); }
 
 .runtime-section {
   padding: 13px 14px;

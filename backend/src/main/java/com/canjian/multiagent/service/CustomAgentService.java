@@ -13,7 +13,7 @@ import java.util.*;
 @Service
 public class CustomAgentService {
     public static final int FIRST_CUSTOM_AGENT_ID = 1001;
-    private static final Set<String> PHASES = Set.of("P0_CONTROL", "P1_RECON", "P2_SPECIALIST_VALIDATION",
+    private static final Set<String> PHASES = Set.of("P0_CONTROL", "P1_RECON", "P1_REVERSE_ANALYSIS", "P2_SPECIALIST_VALIDATION",
             "P4_FOOTHOLD_RECON", "P5_HOST_PATHS", "P6_IDENTITY_PATHS", "P7_PATH_MODEL",
             "P7_PATH_VALIDATE", "P8_QA", "P8_CHAIN_QA", "P9_REPORT");
 
@@ -45,6 +45,14 @@ public class CustomAgentService {
 
     @Transactional(readOnly = true)
     public View get(Long id) { return view(require(id)); }
+
+    @Transactional(readOnly = true)
+    public CustomAgentDefinition requireEnabledForRun(Long id) {
+        CustomAgentDefinition definition = require(id);
+        if (!definition.isEnabled()) throw new IllegalArgumentException("自定义智能体 #" + definition.getAgentId() + " 已停用");
+        knowledgeSnapshot(definition); // fail closed before adding a task to a live run
+        return definition;
+    }
 
     @Transactional
     public View create(Input input) {

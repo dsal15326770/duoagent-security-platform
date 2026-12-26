@@ -35,6 +35,8 @@ flowchart LR
         NodeService["AgentNode / AuthorizedShell"]
         KnowledgeOverlay["KnowledgeOverlayService"]
         CustomAgent["CustomAgentService"]
+        MissionDialogue["任务对话 / 无工具模型规划"]
+        ReconstructionGate["题目环境复刻证据门禁"]
         C2Console["C2 操作记录 / 声明式插件"]
         VerifierRunner["VerifierRunnerService"]
     end
@@ -51,6 +53,8 @@ flowchart LR
     Controllers --> NodeService
     Controllers --> KnowledgeOverlay
     Controllers --> CustomAgent
+    Controllers --> MissionDialogue
+    Controllers --> ReconstructionGate
     Controllers --> C2Console
     Controllers --> VerifierRunner
 
@@ -69,9 +73,13 @@ flowchart LR
     Continuity --> H2
     KnowledgeOverlay --> H2
     CustomAgent --> H2
+    MissionDialogue --> H2
+    ReconstructionGate --> Workspace
     C2Console --> H2
     CustomAgent --> Orchestrator
     CustomAgent --> Continuity
+    MissionDialogue --> Orchestrator
+    ReconstructionGate --> Orchestrator
     Orchestrator --> Workspace
     ControlPlane --> Workspace
     Gate --> Workspace
@@ -81,6 +89,7 @@ flowchart LR
     Skill["仓库内独立 pentest-skill（可外置覆盖）"] --> ControlPlane
     Skill --> VerifierRunner
     Worker["外部模型适配器"] <-->|"连续性 API"| Continuity
+    MissionDialogue <-->|"无工具规划请求"| ModelProvider["管理员配置的模型"]
     Client["跨平台客户端 Agent"] <-->|"HMAC Pull"| NodeService
     Replay --> Target["授权目标"]
     Client --> Target
@@ -103,7 +112,8 @@ flowchart TB
     end
 
     Operator["操作员浏览器"] --> FE
-    ModelProvider["模型提供商或本地模型"] <-->|"由外部 Worker 调用"| ModelWorker["模型 Worker"]
+    ModelProvider["模型提供商或本地模型"] <-->|"无工具任务对话"| BE
+    ModelProvider <-->|"专业 Agent 推理"| ModelWorker["外部模型 Worker"]
     ModelWorker <-->|"续跑 API"| BE
 
     subgraph VM["隔离 VM / 授权客户端"]

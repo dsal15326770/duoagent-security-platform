@@ -87,6 +87,8 @@ const editForm = ref({
 })
 
 const sortedAllAgents = computed(() => [...props.agents].sort((a, b) => a.agentId - b.agentId))
+const selectedIncludesReconstructionNode = computed(() => checkedIds.value.some((id) => id === 900 || id === 901))
+const isReconstructionNode = (agentId: number) => agentId === 900 || agentId === 901
 
 const counts = computed(() => {
   const all = sortedAllAgents.value
@@ -194,7 +196,7 @@ watch(
 watch(
   () => props.initialAgentId,
   (val) => {
-    if (val && val >= 1 && val <= 65) {
+    if (val && props.agents.some((agent) => agent.agentId === val)) {
       selectedAgentId.value = val
     }
   }
@@ -301,7 +303,7 @@ async function saveDirectiveOnly() {
       customTargetScope: editForm.value.customTargetScope,
       assignedModelConfigId: editForm.value.assignedModelConfigId,
       priority: editForm.value.priority,
-      bypassDependencies: editForm.value.bypassDependencies,
+      bypassDependencies: isReconstructionNode(selectedAgent.value.agentId) ? false : editForm.value.bypassDependencies,
       activated: selectedAgent.value.safetyLocked ? undefined : editForm.value.activated
     })
     emit('notice', `已保存智能体 #${selectedAgent.value.agentId}（${agentNameZh(selectedAgent.value.agentId, selectedAgent.value.agentCode)}）的专属任务配置，并同步 agent-directives.json`)
@@ -324,7 +326,7 @@ async function saveAndDispatchSelected() {
       customTargetScope: editForm.value.customTargetScope,
       assignedModelConfigId: editForm.value.assignedModelConfigId,
       priority: editForm.value.priority,
-      bypassDependencies: true
+      bypassDependencies: isReconstructionNode(ag.agentId) ? false : true
     })
     emit('notice', `已按自定义任务指令单独启动智能体 #${ag.agentId}（${agentNameZh(ag.agentId, ag.agentCode)}），可随时暂停或停止`)
     emit('refresh')
@@ -378,7 +380,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
       agentIds: checkedIds.value,
       action,
       customTaskPrompt: batchDirective.value.trim() || undefined,
-      bypassDependencies: action === 'DISPATCH' ? true : undefined,
+      bypassDependencies: action === 'DISPATCH' ? !selectedIncludesReconstructionNode.value : undefined,
       reason: `批量操作 ${action}（共 ${checkedIds.value.length} 个智能体）`
     })
     const skipHint = res.skipped?.length ? `，另有 ${res.skipped.length} 个被门禁跳过` : ''
@@ -401,7 +403,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
     <div class="glass-card wb-topbar">
       <div class="wb-filter-pills">
         <button class="f-pill" :class="{ active: bucket === 'ALL' }" @click="bucket = 'ALL'">
-          全部 #1~#65 <span class="mono">{{ counts.all }}</span>
+          全部任务节点 <span class="mono">{{ counts.all }}</span>
         </button>
         <button class="f-pill" :class="{ active: bucket === 'ACTIVATED' }" @click="bucket = 'ACTIVATED'">
           已激活 <span class="mono">{{ counts.activated }}</span>
@@ -438,7 +440,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
           <input
             v-model="search"
             class="search-raw"
-            placeholder="按 #1~#65 编号、中文名称、职责、工具画像或自定义任务搜索..."
+            placeholder="按编号、中文名称、职责、工具画像或自定义任务搜索..."
           />
         </div>
         <select class="select" v-model="teamFilter" style="min-width:168px">
@@ -462,7 +464,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
         <button class="btn btn-sm btn-emerald" :disabled="busy" @click="runBatch('RESUME')"><Play :size="12" /> 批量恢复</button>
         <button class="btn btn-sm btn-danger" :disabled="busy" @click="runBatch('STOP')"><Square :size="12" /> 批量停止</button>
         <button class="btn btn-sm" :disabled="busy" @click="runBatch('ACTIVATE')">批量激活</button>
-        <button class="btn btn-sm" :disabled="busy" @click="runBatch('DEACTIVATE')">批量停用</button>
+        <button class="btn btn-sm" :disabled="busy || selectedIncludesReconstructionNode" :title="selectedIncludesReconstructionNode ? '复刻系统节点不能停用绕过验收' : ''" @click="runBatch('DEACTIVATE')">批量停用</button>
         <button class="btn btn-sm" @click="clearChecked">清空勾选</button>
       </div>
     </div>
@@ -473,7 +475,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
       <div class="glass-card wb-roster">
         <div class="roster-head">
           <div style="display:flex;align-items:center;gap:6px">
-            <strong style="font-size:12.5px">完整智能体清单（#1 ~ #65）</strong>
+            <strong style="font-size:12.5px">任务智能体清单（内置 #1~#65、自定义及复刻系统节点）</strong>
           </div>
           <div style="display:flex;gap:6px">
             <button class="link-mini" @click="selectAllFiltered">全选当前</button>
@@ -500,6 +502,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
               <div class="ri-top">
                 <span class="mono ri-id">#{{ ag.agentId }}</span>
                 <span class="ri-name">{{ agentNameZh(ag.agentId, ag.agentCode) }}</span>
+                <span v-if="isReconstructionNode(ag.agentId)" class="mini-tag cyan" title="由环境复刻流程自动加入，不能跳过阶段验收">系统复刻</span>
                 <span v-if="ag.customTaskPrompt" class="mini-tag cyan" title="已配置专属任务指令">定向</span>
                 <Lock v-if="ag.safetyLocked" :size="11" color="#c084fc" title="专项安全门禁锁定" />
               </div>
@@ -548,7 +551,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
           </div>
 
           <div v-if="filteredAgents.length === 0" class="roster-empty">
-            当前筛选条件下无匹配智能体，可点击上方「全部 #1~#65」查看完整列表。
+            当前筛选条件下无匹配智能体，可点击上方「全部任务节点」查看完整列表。
           </div>
         </div>
       </div>
@@ -561,6 +564,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <span class="pill pill-cyan mono" style="font-size:12px">#{{ selectedAgent.agentId }}</span>
               <h3 class="insp-name">{{ agentNameZh(selectedAgent.agentId, selectedAgent.agentCode) }}</h3>
+              <span v-if="isReconstructionNode(selectedAgent.agentId)" class="pill pill-amber">系统复刻节点 · 受证据门禁保护</span>
               <span class="pill" :class="statusPillClass(selectedAgent.status)">
                 <span v-if="selectedAgent.status === 'RUNNING'" class="pulse-dot cyan"></span>
                 <span v-else-if="selectedAgent.status === 'PAUSED'" class="pulse-dot amber"></span>
@@ -671,7 +675,7 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
                 :disabled="busy"
                 @click="runSingleAction(selectedAgent, 'COMPLETE')"
               >
-                <CheckCircle :size="13" /> 标记完成
+                <CheckCircle :size="13" /> {{ isReconstructionNode(selectedAgent.agentId) ? '提交完成并校验证据' : '标记完成' }}
               </button>
               <button
                 v-if="selectedAgent.status === 'COMPLETED'"
@@ -806,11 +810,11 @@ async function runBatch(action: 'ACTIVATE' | 'DEACTIVATE' | 'DISPATCH' | 'PAUSE'
             </div>
             <div class="field" style="justify-content:flex-end">
               <div class="toggle-stack">
-                <label class="chk-row">
+                <label class="chk-row" v-if="!isReconstructionNode(selectedAgent.agentId)">
                   <input type="checkbox" v-model="editForm.bypassDependencies" />
                   <span><b>独立执行</b>（跳过上游依赖等待，随时可单独启动/暂停/停止）</span>
                 </label>
-                <label class="chk-row" v-if="!selectedAgent.safetyLocked">
+                <label class="chk-row" v-if="!selectedAgent.safetyLocked && !isReconstructionNode(selectedAgent.agentId)">
                   <input type="checkbox" v-model="editForm.activated" />
                   <span>纳入当前测试批次激活集</span>
                 </label>

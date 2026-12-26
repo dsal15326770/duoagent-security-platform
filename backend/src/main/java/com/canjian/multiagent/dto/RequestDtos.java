@@ -54,7 +54,8 @@ public class RequestDtos {
             List<AgentDirectiveInput> agentDirectives,
             String objectiveTitle,
             String objectiveCriteria,
-            List<Long> mcpServerIds
+            List<Long> mcpServerIds,
+            Boolean environmentReproductionRequired
     ) {
         public CreateRunRequest(
                 String name, String targetUrl, String targetIp, String regionKey,
@@ -67,7 +68,7 @@ public class RequestDtos {
                     latitude, longitude, complianceJurisdiction, ciiTarget, authorizationRef,
                     authorizedScope, activeSignals, notes,
                     null, "DIRECT", null, null, null, null, null, null, null, false, null, null, false, false, null,
-                    "GRAY_BOX", 6, 5.0, "MANUAL", null, null, null, null);
+                    "GRAY_BOX", 6, 5.0, "MANUAL", null, null, null, null, null);
         }
     }
 

@@ -33,7 +33,7 @@ const agentSpecsMap = ref<Record<number, AgentSpec>>({})
 const graphData = ref<{ nodes: any[]; edges: any[]; totalAgents: number; visibleAgents: number } | null>(null)
 const commanderLog = ref('')
 
-// 默认展示全部 65 个节点（#1 ~ #65 零隐藏！）
+// 默认展示当前任务的全部内置、自定义和复刻系统节点。
 const onlyActivatedDag = ref(false)
 const actionNotice = ref('')
 const busy = ref(false)

@@ -26,6 +26,41 @@ class OrchestratorServiceTest {
     @TempDir Path tempDir;
 
     @Test
+    void postReconstructionPlanAppliesToSpecialistsAndCustomAgentsButNotQaOrReport() {
+        for (int id : List.of(3, 18, 25, 65))
+            assertTrue(OrchestratorService.requiresPostReconstructionModelSelection(
+                    task(id, "SPECIALIST", "READY", true, "specialist.md")));
+        for (int id : List.of(1, 2, 19, 20, 21, 22, 23, 24, 900, 901))
+            assertFalse(OrchestratorService.requiresPostReconstructionModelSelection(
+                    task(id, "CLOSURE", "READY", true, "closure.md")));
+        AgentTaskExecution custom = task(1001, "CUSTOM", "READY", true, "custom.md");
+        custom.setCustomDefinitionId(1L);
+        custom.setPhase("P2_SPECIALIST_VALIDATION");
+        assertTrue(OrchestratorService.requiresPostReconstructionModelSelection(custom));
+        custom.setPhase("P8_QA");
+        assertFalse(OrchestratorService.requiresPostReconstructionModelSelection(custom));
+    }
+
+    @Test
+    void reconstructionClosureRequiresSelectedSpecialistEvidenceButNotEveryRegistryOption() {
+        Fixture f = fixture();
+        AssessmentRun run = objectiveRun();
+        run.setEnvironmentReproductionRequired(true);
+        run.setPostReconstructionModelPlanAgentIdsJson("[3]");
+        run.setEnvironmentReverseAgentIdsJson("[]");
+        AgentTaskExecution selected = task(3, "INJECTION", "COMPLETED", true, "injection.md");
+        AgentTaskExecution unselected = task(4, "AUTH", "SKIPPED", false, "auth.md");
+        AgentTaskExecution chain = task(19, "CHAIN", "READY", false, "chain.md");
+        chain.setDependsOnJson("[3,4]");
+        Map<Integer, AgentTaskExecution> byId = Map.of(3, selected, 4, unselected, 19, chain);
+
+        when(f.gates.hasAgentCompletionEvidence(run, selected)).thenReturn(true);
+        assertTrue(f.service.declaredDependenciesHaveEvidence(run, chain, byId));
+        when(f.gates.hasAgentCompletionEvidence(run, selected)).thenReturn(false);
+        assertFalse(f.service.declaredDependenciesHaveEvidence(run, chain, byId));
+    }
+
+    @Test
     void waveAdvanceNeverAutoCompletesRunningAgentOrWritesPlaceholder() {
         SkillRegistryService skills = mock(SkillRegistryService.class);
         GeoLocationService geo = mock(GeoLocationService.class);

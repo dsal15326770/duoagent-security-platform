@@ -10,6 +10,7 @@ import com.canjian.multiagent.service.OrchestratorService;
 import com.canjian.multiagent.service.AuthorizedShellService;
 import com.canjian.multiagent.service.RealtimeEventService;
 import com.canjian.multiagent.service.WorkspaceImportService;
+import com.canjian.multiagent.service.MissionDialogueService;
 import jakarta.validation.Valid;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -33,6 +34,8 @@ public class RunController {
     private final PayloadReplayRecordRepository payloadReplayRepo;
     private final C2OperationRecordRepository c2OperationRepo;
     private final AgentNodeTaskRepository agentNodeTaskRepo;
+    private final MissionDialogueMessageRepository dialogueRepo;
+    private final MissionDialogueService dialogueService;
     private final AgentNodeRepository agentNodeRepo;
     private final AuthorizedShellService authorizedShellService;
     private final OrchestratorService orchestratorService;
@@ -40,6 +43,7 @@ public class RunController {
     private final RealtimeEventService realtimeEvents;
     private final AuthService authService;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public RunController(
             AssessmentRunRepository runRepo,
             SecurityFindingRepository findingRepo,
@@ -55,7 +59,9 @@ public class RunController {
             OrchestratorService orchestratorService,
             WorkspaceImportService workspaceImportService,
             RealtimeEventService realtimeEvents,
-            AuthService authService
+            AuthService authService,
+            MissionDialogueMessageRepository dialogueRepo,
+            MissionDialogueService dialogueService
     ) {
         this.runRepo = runRepo;
         this.findingRepo = findingRepo;
@@ -72,6 +78,23 @@ public class RunController {
         this.workspaceImportService = workspaceImportService;
         this.realtimeEvents = realtimeEvents;
         this.authService = authService;
+        this.dialogueRepo = dialogueRepo;
+        this.dialogueService = dialogueService;
+    }
+
+    /** Compatibility constructor for focused controller unit tests. */
+    public RunController(AssessmentRunRepository runRepo, SecurityFindingRepository findingRepo,
+            AgentTaskExecutionRepository agentTaskRepo, LedgerCellRepository ledgerRepo,
+            VerifierExecutionRepository verifierRepo, ModelContinuityCheckpointRepository continuityRepo,
+            PayloadReplayRecordRepository payloadReplayRepo, C2OperationRecordRepository c2OperationRepo,
+            AgentNodeTaskRepository agentNodeTaskRepo, AgentNodeRepository agentNodeRepo,
+            AuthorizedShellService authorizedShellService, OrchestratorService orchestratorService,
+            WorkspaceImportService workspaceImportService, RealtimeEventService realtimeEvents,
+            AuthService authService) {
+        this(runRepo, findingRepo, agentTaskRepo, ledgerRepo, verifierRepo, continuityRepo,
+                payloadReplayRepo, c2OperationRepo, agentNodeTaskRepo, agentNodeRepo,
+                authorizedShellService, orchestratorService, workspaceImportService, realtimeEvents,
+                authService, null, null);
     }
 
     @GetMapping
@@ -265,7 +288,9 @@ public class RunController {
         payloadReplayRepo.deleteByRunId(id);
         c2OperationRepo.deleteByRunId(id);
         agentNodeTaskRepo.deleteByRunId(id);
+        if (dialogueRepo != null) dialogueRepo.deleteByRunId(id);
         runRepo.deleteById(id);
+        if (dialogueService != null) dialogueService.forgetRun(id);
         realtimeEvents.broadcast("run-updated", Map.of("runId", id, "action", "deleted"));
         return Map.of("deleted", true, "id", id);
     }

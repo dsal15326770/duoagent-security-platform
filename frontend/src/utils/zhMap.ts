@@ -63,7 +63,9 @@ export const AGENT_NAME_ZH: Record<number, string> = {
   62: '主机本地提权评估',
   63: '凭据暴露风险审计',
   64: '内网非网页服务评估',
-  65: '小程序客户端与后端审计'
+  65: '小程序客户端与后端审计',
+  900: '题目环境逆向分析',
+  901: '题目环境复刻验收'
 }
 
 export const TEAM_ZH: Record<string, string> = {
@@ -83,7 +85,8 @@ export const TEAM_ZH: Record<string, string> = {
   kernel_native: '内核与虚拟化组',
   firmware_hw: '固件与硬件组',
   ics: '工业控制安全组',
-  c2_opsec: '远控与合规审计组'
+  c2_opsec: '远控与合规审计组',
+  challenge_environment: '题目环境逆向复刻组'
 }
 
 export const PHASE_ZH: Record<string, string> = {
@@ -100,6 +103,8 @@ export const PHASE_ZH: Record<string, string> = {
   T8: 'T8 数据销毁',
   P0_CONTROL: 'P0 总控启动',
   P1_RECON: 'P1 外部侦察测绘',
+  P1_REVERSE_ANALYSIS: 'P1.1 题目环境逆向分析',
+  P1_REPRO_VALIDATION: 'P1.2 环境复刻与独立验收',
   P2_SPECIALIST_VALIDATION: 'P2 专项并行检测',
   P4_FOOTHOLD_RECON: 'P4 内网拓扑测绘',
   P5_HOST_PATHS: 'P5 主机权限路径',

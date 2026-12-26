@@ -70,16 +70,18 @@ public class AgentController {
         Map<String, Integer> phaseX = new HashMap<>();
         phaseX.put("P0_CONTROL", 0);
         phaseX.put("P1_RECON", 1);
-        phaseX.put("P2_SPECIALIST_VALIDATION", 2);
-        phaseX.put("P4_FOOTHOLD_RECON", 3);
-        phaseX.put("P5_HOST_PATHS", 4);
-        phaseX.put("P6_IDENTITY_PATHS", 5);
-        phaseX.put("P6_OPTIONAL_HIGH_RISK", 5);
-        phaseX.put("P7_PATH_MODEL", 6);
-        phaseX.put("P7_PATH_VALIDATE", 7);
-        phaseX.put("P8_QA", 8);
-        phaseX.put("P8_CHAIN_QA", 9);
-        phaseX.put("P9_REPORT", 10);
+        phaseX.put("P1_REVERSE_ANALYSIS", 2);
+        phaseX.put("P1_REPRO_VALIDATION", 3);
+        phaseX.put("P2_SPECIALIST_VALIDATION", 4);
+        phaseX.put("P4_FOOTHOLD_RECON", 5);
+        phaseX.put("P5_HOST_PATHS", 6);
+        phaseX.put("P6_IDENTITY_PATHS", 7);
+        phaseX.put("P6_OPTIONAL_HIGH_RISK", 7);
+        phaseX.put("P7_PATH_MODEL", 8);
+        phaseX.put("P7_PATH_VALIDATE", 9);
+        phaseX.put("P8_QA", 10);
+        phaseX.put("P8_CHAIN_QA", 11);
+        phaseX.put("P9_REPORT", 12);
         // Legacy T1..T6 fallback
         phaseX.put("T1", 0);
         phaseX.put("T2", 1);
@@ -95,7 +97,7 @@ public class AgentController {
         for (AgentTaskExecution a : visible) {
             Optional<AgentSpec> specOpt = skillRegistry.getAgent(a.getAgentId());
             String phase = a.getPhase() != null ? a.getPhase() : specOpt.map(AgentSpec::phase).orElse("P2_SPECIALIST_VALIDATION");
-            int col = phaseX.getOrDefault(phase, 2);
+            int col = phaseX.getOrDefault(phase, 4);
             int row = phaseCounters.merge(phase, 1, Integer::sum);
 
             Map<String, Object> node = new LinkedHashMap<>();

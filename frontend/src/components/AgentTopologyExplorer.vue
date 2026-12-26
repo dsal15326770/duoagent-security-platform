@@ -54,7 +54,7 @@ const emit = defineEmits<{
 
 type ViewMode = 'swimlane' | 'canvas' | 'routes'
 type CanvasScope = 'focused' | 'track'
-type TrackKey = 'all' | 'activated' | 'web' | 'zeroday' | 'internal' | 'cloud' | 'emerging' | 'hardware'
+type TrackKey = 'all' | 'activated' | 'reproduction' | 'web' | 'zeroday' | 'internal' | 'cloud' | 'emerging' | 'hardware'
 
 const store = usePlatformStore()
 const viewMode = ref<ViewMode>('swimlane')
@@ -160,8 +160,9 @@ const allEdges = computed<EnrichedEdge[]>(() => {
 })
 
 const TRACK_PRESETS: { key: TrackKey; label: string; desc: string; match: (a: AgentTaskExecution) => boolean }[] = [
-  { key: 'all', label: '全部 65 节点', desc: '全阶段完整协作全景', match: () => true },
+  { key: 'all', label: '全部任务节点', desc: '内置、自定义与系统复刻节点全景', match: () => true },
   { key: 'activated', label: '仅已激活', desc: '当前测试批次已激活智能体', match: (a) => a.activated },
+  { key: 'reproduction', label: '题目环境复刻', desc: '侦察 → 逆向分析 → 环境复刻与验收', match: (a) => a.agentId === 2 || a.agentId === 900 || a.agentId === 901 },
   {
     key: 'web',
     label: 'Web / API 链路',
@@ -279,6 +280,8 @@ interface LaneGroup {
 const PHASE_LANES_META: { key: string; phases: string[]; title: string; subtitle: string; color: string; splitByDomain?: boolean }[] = [
   { key: 'control', phases: ['P0_CONTROL', 'T1'], title: 'P0 · 总控治理与范围', subtitle: '授权范围/预算/任务调度总控', color: '#10b981' },
   { key: 'recon', phases: ['P1_RECON', 'T2'], title: 'P1 · 资产侦察与攻击面测绘', subtitle: '全量测绘与条件智能体激活决策', color: '#06b6d4' },
+  { key: 'reverse', phases: ['P1_REVERSE_ANALYSIS'], title: 'P1.1 · 题目环境逆向分析', subtitle: '以真实侦察产物为输入，逆向服务、依赖与关键行为', color: '#f59e0b' },
+  { key: 'reconstruction', phases: ['P1_REPRO_VALIDATION'], title: 'P1.2 · 环境复刻与独立验收', subtitle: '核对复刻清单与 SHA 证据，未通过不得进入后续专项', color: '#10b981' },
   { key: 'specialist', phases: ['P2_SPECIALIST_VALIDATION', 'T3'], title: 'P2 · 专项测试与深度验证', subtitle: '按专业安全域拆分为 6 条无遮挡并行泳道', color: '#38bdf8', splitByDomain: true },
   { key: 'internal_foothold', phases: ['P4_FOOTHOLD_RECON', 'P5_HOST_PATHS', 'P6_IDENTITY_PATHS', 'P6_OPTIONAL_HIGH_RISK'], title: 'P4~P6 · 内网立足点与权限路径', subtitle: '内网勘测/主机提权/域身份/高危门禁评估', color: '#a855f7' },
   { key: 'chain_model', phases: ['P7_PATH_MODEL', 'P7_PATH_VALIDATE', 'T4', 'T4.5'], title: 'P7 · 攻击路径建模与验证', subtitle: '风险组合建模与可控路径复验', color: '#f59e0b' },
@@ -358,6 +361,8 @@ const PHASE_COL_ORDER: Record<string, number> = {
   T1: 0,
   P1_RECON: 1,
   T2: 1,
+  P1_REVERSE_ANALYSIS: 1.2,
+  P1_REPRO_VALIDATION: 1.5,
   P2_SPECIALIST_VALIDATION: 2,
   T3: 2,
   P4_FOOTHOLD_RECON: 4,
@@ -709,7 +714,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <div class="topo-title-group">
         <h3 class="glass-card-title">
           <GitBranch :size="15" />
-          65 智能体协作路线与契约拓扑浏览器
+          智能体协作路线与契约拓扑浏览器
         </h3>
         <span class="pill pill-cyan mono">
           展示 {{ filteredAgents.length }} / {{ agents.length }} 节点 · {{ allEdges.length }} 条契约路线

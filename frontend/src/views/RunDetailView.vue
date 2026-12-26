@@ -13,6 +13,7 @@ import {
   Globe2,
   LayoutDashboard,
   Lock,
+  MessageSquareText,
   Network,
   Pause,
   Play,
@@ -75,14 +76,15 @@ import AgentWorkbenchPanel from '@/components/AgentWorkbenchPanel.vue'
 import GatePolicyC2Panel from '@/components/GatePolicyC2Panel.vue'
 import LedgerGenerateModal from '@/components/LedgerGenerateModal.vue'
 import LedgerClosureModal from '@/components/LedgerClosureModal.vue'
+import MissionConversationPanel from '@/components/MissionConversationPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
 const store = usePlatformStore()
 
 const runId = computed(() => Number(route.params.id))
-const validTabs = ['overview', 'agents', 'control', 'findings', 'ledger', 'files']
-const activeTab = ref<'overview' | 'agents' | 'control' | 'findings' | 'ledger' | 'files'>(
+const validTabs = ['overview', 'conversation', 'agents', 'control', 'findings', 'ledger', 'files']
+const activeTab = ref<'overview' | 'conversation' | 'agents' | 'control' | 'findings' | 'ledger' | 'files'>(
   validTabs.includes(String(route.query.tab)) ? (String(route.query.tab) as any) : 'overview'
 )
 
@@ -160,6 +162,8 @@ const proxyTestRes = ref<ConnectivityTestResult | null>(null)
 const v2PhaseOrder = [
   'P0_CONTROL',
   'P1_RECON',
+  'P1_REVERSE_ANALYSIS',
+  'P1_REPRO_VALIDATION',
   'P2_SPECIALIST_VALIDATION',
   'P4_FOOTHOLD_RECON',
   'P5_HOST_PATHS',
@@ -171,6 +175,9 @@ const v2PhaseOrder = [
   'P8_CHAIN_QA',
   'P9_REPORT'
 ]
+const visiblePhaseOrder = computed(() => run.value?.environmentReproductionRequired
+  ? v2PhaseOrder
+  : v2PhaseOrder.filter((phase) => phase !== 'P1_REVERSE_ANALYSIS' && phase !== 'P1_REPRO_VALIDATION'))
 
 const legacyToV2Phase: Record<string, string> = {
   T0: 'P0_CONTROL',
@@ -188,7 +195,7 @@ const legacyToV2Phase: Record<string, string> = {
 const currentPhaseIdx = computed(() => {
   const raw = run.value?.currentPhase || 'P0_CONTROL'
   const mapped = legacyToV2Phase[raw] || raw
-  const idx = v2PhaseOrder.indexOf(mapped)
+  const idx = visiblePhaseOrder.value.indexOf(mapped)
   return idx >= 0 ? idx : 0
 })
 
@@ -790,6 +797,12 @@ function handleExternalFindingCreated(ev: Event) {
 }
 
 onMounted(() => {
+  const pendingNoticeKey = `canjian-run-notice-${runId.value}`
+  const pendingNotice = sessionStorage.getItem(pendingNoticeKey)
+  if (pendingNotice) {
+    notice.value = pendingNotice
+    sessionStorage.removeItem(pendingNoticeKey)
+  }
   loadAll()
   window.addEventListener('canjian:finding-created', handleExternalFindingCreated)
 })
@@ -815,6 +828,9 @@ onBeforeUnmount(() => {
             ></span>
             {{ phaseZh(run.currentPhase) }} · {{ runStatusZh(run.status) }}
           </span>
+          <button v-if="run.environmentReproductionRequired" type="button" class="pill pill-amber" style="cursor:pointer" title="查看信息收集、逆向分析、环境复刻验收与后续规划的真实状态" @click="activeTab = 'conversation'">
+            题目环境复刻 · 查看阶段与验收
+          </button>
           <button
             class="pill pill-slate"
             style="cursor:pointer"
@@ -965,13 +981,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 6-Tab Workspace Switcher -->
+      <!-- Mission dialogue and workspace switcher -->
       <div class="ws-tabs">
         <button class="ws-tab" :class="{ active: activeTab === 'overview' }" @click="activeTab = 'overview'">
           <LayoutDashboard :size="14" /> 任务总览
         </button>
+        <button class="ws-tab" :class="{ active: activeTab === 'conversation' }" @click="activeTab = 'conversation'">
+          <MessageSquareText :size="14" /> 与模型对话 / 增补智能体
+        </button>
         <button class="ws-tab" :class="{ active: activeTab === 'agents' }" @click="activeTab = 'agents'">
-          <Network :size="14" /> 65 智能体灵活编排（#1~#65 · {{ agentStats.completed }}/{{ agentStats.activated }}）
+          <Network :size="14" /> 智能体编排（内置 65 + 扩展 · {{ agentStats.completed }}/{{ agentStats.activated }}）
         </button>
         <button class="ws-tab" :class="{ active: activeTab === 'control' }" @click="activeTab = 'control'">
           <Database :size="14" /> 控制面与合规门禁
@@ -1092,8 +1111,13 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- The conversation journal is persisted by the backend, not reconstructed from UI state. -->
+    <template v-if="activeTab === 'conversation'">
+      <MissionConversationPanel :run="run" :agents="agents" @refresh="loadAll(); store.loadRuns()" />
+    </template>
+
     <!-- ==================== TAB 1: Overview ==================== -->
-    <template v-if="activeTab === 'overview'">
+    <template v-else-if="activeTab === 'overview'">
       <div class="kpi-6">
         <div class="glass-card k-box">
           <div class="k-label">检出安全问题</div>
@@ -1135,9 +1159,9 @@ onBeforeUnmount(() => {
           <div style="font-size:12.5px;font-weight:600;color:var(--text-primary)">v{{ store.skillSummary?.schemaVersion || '2026.12.4' }} 十二阶段多智能体协作流水线（P0 → P9）</div>
           <span class="pill pill-cyan">当前阶段：{{ phaseZh(run.currentPhase) }}</span>
         </div>
-        <div class="phase-stepper-12">
+          <div class="phase-stepper-12">
           <div
-            v-for="(p, i) in v2PhaseOrder"
+            v-for="(p, i) in visiblePhaseOrder"
             :key="p"
             class="phase-node"
             :class="{ done: i < currentPhaseIdx, active: i === currentPhaseIdx }"
@@ -1189,7 +1213,7 @@ onBeforeUnmount(() => {
     <template v-else-if="activeTab === 'agents'">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div style="font-size:12px;color:var(--text-secondary)">
-          完整展示 <b class="mono">#1 ~ #65</b> 全部 65 个协作智能体：可点击任意编号灵活指派专属任务指令、指定聚焦网址与模型，并随时单独或批量启动、暂停、恢复或停止。
+          展示当前任务的内置、自定义及复刻系统节点；可查看真实阶段、指派任务指令并在授权与证据门禁内调度。
         </div>
         <button class="btn btn-sm" @click="router.push({ path: '/agents', query: { runId: String(runId) } })">
           打开全屏 DAG 拓扑图

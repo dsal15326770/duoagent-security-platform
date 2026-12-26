@@ -81,6 +81,25 @@ public class AssessmentRun {
     @Column(columnDefinition = "CLOB")
     private String objectivePlanJson;
 
+    /** Fixed at launch: challenge/lab runs must pass reverse-analysis and reproduction evidence gates. */
+    private boolean environmentReproductionRequired = false;
+
+    @Column(length = 300)
+    private String environmentReverseAgentIdsJson;
+
+    /** Only operator/model-approved built-ins, not every default-activated registry node. */
+    @Column(length = 1000)
+    private String objectiveSelectedAgentIdsJson;
+
+    @Column(length = 24)
+    private String postReconstructionModelPlanStatus = "PENDING"; // PENDING | PROPOSED | READY
+
+    @Column(length = 1000)
+    private String postReconstructionModelPlanAgentIdsJson;
+
+    @Column(length = 64)
+    private String postReconstructionManifestSha256;
+
     @Column(length = 500)
     private String stopReason;
 
@@ -219,6 +238,18 @@ public class AssessmentRun {
     public void setObjectiveProgress(Integer objectiveProgress) { this.objectiveProgress = objectiveProgress; }
     public String getObjectivePlanJson() { return objectivePlanJson; }
     public void setObjectivePlanJson(String objectivePlanJson) { this.objectivePlanJson = objectivePlanJson; }
+    public boolean isEnvironmentReproductionRequired() { return environmentReproductionRequired; }
+    public void setEnvironmentReproductionRequired(boolean environmentReproductionRequired) { this.environmentReproductionRequired = environmentReproductionRequired; }
+    public String getEnvironmentReverseAgentIdsJson() { return environmentReverseAgentIdsJson; }
+    public void setEnvironmentReverseAgentIdsJson(String environmentReverseAgentIdsJson) { this.environmentReverseAgentIdsJson = environmentReverseAgentIdsJson; }
+    public String getObjectiveSelectedAgentIdsJson() { return objectiveSelectedAgentIdsJson; }
+    public void setObjectiveSelectedAgentIdsJson(String objectiveSelectedAgentIdsJson) { this.objectiveSelectedAgentIdsJson = objectiveSelectedAgentIdsJson; }
+    public String getPostReconstructionModelPlanStatus() { return postReconstructionModelPlanStatus == null ? "PENDING" : postReconstructionModelPlanStatus; }
+    public void setPostReconstructionModelPlanStatus(String postReconstructionModelPlanStatus) { this.postReconstructionModelPlanStatus = postReconstructionModelPlanStatus; }
+    public String getPostReconstructionModelPlanAgentIdsJson() { return postReconstructionModelPlanAgentIdsJson; }
+    public void setPostReconstructionModelPlanAgentIdsJson(String postReconstructionModelPlanAgentIdsJson) { this.postReconstructionModelPlanAgentIdsJson = postReconstructionModelPlanAgentIdsJson; }
+    public String getPostReconstructionManifestSha256() { return postReconstructionManifestSha256; }
+    public void setPostReconstructionManifestSha256(String postReconstructionManifestSha256) { this.postReconstructionManifestSha256 = postReconstructionManifestSha256; }
     public String getStopReason() { return stopReason; }
     public void setStopReason(String stopReason) { this.stopReason = stopReason; }
     public Instant getPausedAt() { return pausedAt; }
