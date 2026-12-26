@@ -223,6 +223,11 @@ def run_matrix(args):
             continue
         values = {"runId": run_id, "id": 1, "nodeId": "blocked-node", "taskId": "NTASK-BLOCKED"}
         path = concrete_path(route["template"], values)
+        # Spring resolves required query parameters before entering the controller.
+        # Supply a harmless value so this checks the actual admin authorization
+        # branch rather than merely observing a missing-parameter HTTP 400.
+        if route["method"] == "DELETE" and route["template"] == "/api/skill/files/content":
+            path += "?path=__authorization_matrix_nonexistent__.md"
         body = admin_route_body(route["template"], route["method"])
         code, _ = api.request(route["method"], path, user_a, body=body)
         vertical_admin.append({**route, "path": path, "http": code, "expected": [403], "passed": code == 403})
@@ -282,7 +287,7 @@ def main():
         default=str(PROJECT_ROOT / "backend" / "src" / "main" / "java" / "com" / "canjian" / "multiagent" / "controller"),
     )
     parser.add_argument("--output", required=True)
-    parser.add_argument("--expected-route-count", type=int, default=151)
+    parser.add_argument("--expected-route-count", type=int, default=170)
     parser.add_argument("--user-a", default=os.environ.get("CANJIAN_QA_USER_A", ""))
     parser.add_argument("--password-a", default=os.environ.get("CANJIAN_QA_USER_A_PASS", ""))
     parser.add_argument("--user-b", default=os.environ.get("CANJIAN_QA_USER_B", ""))

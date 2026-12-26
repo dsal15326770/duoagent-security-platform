@@ -28,9 +28,11 @@ try {
     if (-not (Test-Path "$Root\frontend\node_modules")) {
         Write-Host "[Frontend] Installing npm packages with the configured cache..." -ForegroundColor Cyan
         & $Npm install --registry=https://registry.npmmirror.com --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "Frontend npm install failed with exit code $LASTEXITCODE" }
     }
     Write-Host "[Frontend] Starting Vue 3 + Vite UI on http://${FrontendHost}:$FrontendPort ..." -ForegroundColor Green
     & $Npm run dev -- --host $FrontendHost --port $FrontendPort
+    if ($LASTEXITCODE -ne 0) { throw "Frontend dev server exited with code $LASTEXITCODE" }
 } finally {
     Pop-Location
 }

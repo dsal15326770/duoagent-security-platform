@@ -225,7 +225,7 @@ watch(() => props.run.id, () => {
       <button type="button" class="btn btn-sm" :disabled="loading" @click="load"><RefreshCw :size="13" /> 刷新记录</button>
     </header>
 
-    <div v-if="!run.modelConfigId" class="conversation-warning">本任务未绑定大模型。请先在任务顶部的“运行配置”中选择并验证模型；仅录入文本不会产生模型回复。</div>
+    <div v-if="!run.modelConfigId" class="conversation-warning">本任务未绑定大模型。请先在任务顶部的“模型与代理”中选择并验证模型；仅录入文本不会产生模型回复。</div>
     <div v-if="error" class="conversation-error">{{ error }}</div>
     <div v-if="notice" class="conversation-notice">{{ notice }}</div>
     <div v-if="lastWarnings.length" class="conversation-warning"><div v-for="(warning, index) in lastWarnings" :key="index">{{ warning }}</div></div>

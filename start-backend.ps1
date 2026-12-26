@@ -71,3 +71,4 @@ if ($needsBuild) {
 
 Write-Host "[Backend] Starting Java 21 Spring Boot server on http://$($env:CANJIAN_BIND_ADDRESS):$($env:CANJIAN_PORT) ..." -ForegroundColor Green
 & $Java "-Djava.io.tmpdir=$($env:TEMP)" -jar $JarPath
+if ($LASTEXITCODE -ne 0) { throw "Backend server exited with code $LASTEXITCODE" }
